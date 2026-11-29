@@ -38,11 +38,22 @@
     if(offerTarget?.id===record.id)offerTarget=null;
     return true;
   }
+  // Asks for precise location (and notifications on newer Android) up front, so Enable visibly does something.
+  async function askPermissions(){
+    try{
+      const location=await plugin.requestPermissions({permissions:['location']});
+      if(location?.location!=='granted')return {ok:false,message:'Allow precise location (choose “While using the app”) or recording cannot start. You can still use the app without tracking.'};
+      try{await plugin.requestPermissions({permissions:['notifications']});}catch{/* older Android has no notification permission */}
+      return {ok:true};
+    }catch(error){return {ok:false,message:'Could not ask Android for permission. Use “Android app permissions & battery” below.'};}
+  }
+  // A native call that never answers must not freeze the whole GPS card: give up after a few seconds and say so.
+  const withTimeout=(promise,ms=8000)=>{let timer;return Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('The GPS service is not responding. Close and reopen the app.')),ms);})]).finally(()=>clearTimeout(timer));};
   async function sync(){
     if(busy||document.hidden)return;
     busy=true;
     try{
-      const state=await plugin.state();lastState=state;
+      const state=await withTimeout(plugin.state());lastState=state;
       const active=store.active;
       if(!enabled()||!active?.id){if(state.shiftId||state.running){await plugin.stop();lastState={};}lastJob='';failedShift='';}
       else if((!state.paused||state.shiftId!==active.id)&&(!state.running||state.shiftId!==active.id)&&failedShift!==active.id){
@@ -62,22 +73,30 @@
           lastJob=signature;
         }
       }else if(lastJob){await plugin.setJob({job:{}});lastJob='';offerTarget=null;}
-      const {events=[]}=await plugin.events();const acknowledged=[];let changed=false;
+      const {events=[]}=await withTimeout(plugin.events());const acknowledged=[];let changed=false;
       for(const event of events){const applied=applyEvent(event);if(applied!==null)acknowledged.push(event.id);if(applied)changed=true;}
       if(acknowledged.length)await plugin.acknowledge({ids:acknowledged});
       if(changed){notice='Collection stop estimate saved';if(['#home','#history','#places'].includes(location.hash)&&!document.activeElement?.matches('input,textarea,select'))render();}
     }catch(error){notice=error.message||'GPS tracking unavailable. Check Settings.';root.Diagnostics?.record('native_sync_error',{error:error.name||'Error'});}
     finally{busy=false;decorate();}
   }
-  function decorate(){
+  function decorate(force){
     if(location.hash==='#settings'){
       let host=document.getElementById('native-settings');
       if(!host){host=document.createElement('section');host.id='native-settings';host.className='card';document.getElementById('view').prepend(host);}
       // Repaint only on state changes; never replace a pressed button.
       const fingerprint=JSON.stringify([enabled(),lastState.running,lastState.paused,lastState.samples,lastState.gaps,notice]);
-      if(host.dataset.state===fingerprint||host.querySelector('button:active'))return;host.dataset.state=fingerprint;
+      if(host.dataset.state===fingerprint||(!force&&host.querySelector('button:active')))return;host.dataset.state=fingerprint;
       host.innerHTML=`<h2>Android shift GPS · trial</h2><button class="btn primary" id="native-enable">${enabled()?'Turn shift GPS off':'Enable shift GPS'}</button>${enabled()?'<button class="btn" id="native-resume">Resume / check GPS permission</button>':''}<p class="small" role="status">${esc(notice||lastState.reason||(lastState.running?'GPS recording this shift':enabled()?'Ready · recording starts with your shift':'Off'))}</p><p class="muted small">While on shift, records your route locally even when Just Eat/Maps is open or the screen is locked. The ongoing Android notification has a pause action. Tracking stops at End Shift. No raw GPS trace is uploaded.</p><p class="muted small">${num(lastState.miles||0)} mi estimated · ${lastState.samples||0} fixes · ${lastState.gaps||0} long gaps. GPS mileage is approximate; keep using odometer readings for final shift costs.</p><p class="muted small">Collection-stop estimates include parking/walking and need real-shift validation. Known pickup points support shorter stops; postcode-only targets require stronger evidence. Tracking keeps looking after short or uncertain stops. Force-stop/revoked permission can interrupt recording; open the app to resume.</p><button class="btn" id="native-app-settings">Android app permissions & battery</button><p class="muted small">To move your existing records, use Your data → Restore from backup file. GPS starts off after a restore; enable it again when ready.</p>`;
-      host.querySelector('#native-enable').onclick=async()=>{save('sp.nativeTrackingEnabled',!enabled());notice='';failedShift='';if(!enabled())await plugin.stop();host.dataset.state='';sync();};
+      host.querySelector('#native-enable').onclick=async()=>{
+        const turningOn=!enabled();
+        save('sp.nativeTrackingEnabled',turningOn);failedShift='';
+        // Show something at once, then ask Android for permission now (not only when the first shift starts).
+        notice=turningOn?'Checking location permission…':'';host.dataset.state='';decorate(true);
+        try{if(turningOn){const result=await askPermissions();notice=result.ok?'':result.message;root.Diagnostics?.record('native_enable',{native:true,accepted:result.ok});}else await plugin.stop();}
+        catch(error){notice=error?.message||'Could not change shift GPS. Try again.';}
+        host.dataset.state='';decorate(true);sync();
+      };
       const resume=host.querySelector('#native-resume');if(resume)resume.onclick=async()=>{notice='';failedShift='';if(store.active?.id)try{await plugin.start({shiftId:store.active.id});}catch(error){notice=error.message;}host.dataset.state='';sync();};
       host.querySelector('#native-app-settings').onclick=()=>plugin.openAppSettings();
     }
