@@ -14,8 +14,7 @@ const SHIFTS = [0, 1, 3, 9].map((d, i) => { const s = new Date(); s.setDate(s.ge
   return { id: 's' + i, start: s.toISOString(), end: new Date(+s + 5 * 3600e3).toISOString(), startOdo: '100', endOdo: '130', miles: 30, earnings: 70 + i * 5, note: i ? '' : 'rainy Friday with a long note here', settings: S }; });
 const seed = (extra = {}) => ({ 'sp.providerSettings': 'true', 'sp.settings': JSON.stringify(S), 'sp.platform': JSON.stringify('just-eat'), 'sp.shifts': JSON.stringify(SHIFTS), 'sp.places': JSON.stringify(PLACES), ...extra });
 const SCREENS = [
-  ['shift: live deliveries', seed({ 'sp.active': JSON.stringify({id:'live',start:new Date(Date.now()-7200000).toISOString()}), 'sp.deliveries': JSON.stringify([{id:'job',shiftId:'live',fee:12,miles:4,completedAt:new Date(Date.now()-3600000).toISOString(),restaurantName:'A restaurant with a very long name for a narrow phone',platformId:'just-eat'}]) }), '#home', async p=>{await p.click('.net-details summary');}],
-  ['net earnings: breakdown', seed({'sp.chartRange':JSON.stringify('fortnight')}), '#home', async p=>{await p.click('.net-details summary');}],
+  ['shift: live deliveries', seed({ 'sp.active': JSON.stringify({id:'live',start:new Date(Date.now()-7200000).toISOString()}), 'sp.deliveries': JSON.stringify([{id:'job',shiftId:'live',fee:12,miles:4,completedAt:new Date(Date.now()-3600000).toISOString(),restaurantName:'A restaurant with a very long name for a narrow phone',platformId:'just-eat'}]) }), '#home'],
   ['shift: unfinished order guard', seed({'sp.active':JSON.stringify({id:'pending-shift',start:new Date(Date.now()-3600000).toISOString()}),'sp.order':JSON.stringify({step:'deliver',platformId:'just-eat',acceptedAt:new Date().toISOString(),collectedAt:new Date().toISOString()})}), '#end'],
   ['shift: cancel options', seed({'sp.active':JSON.stringify({id:'running',start:new Date(Date.now()-3600000).toISOString()})}), '#home', async p=>{await p.click('.shift-options summary');}],
   ['offer: extra detail', seed({'sp.order':JSON.stringify({step:'offer',fee:'7',miles:'3'})}), '#order', async p=>{await p.click('.offer-extra summary');}],
@@ -31,7 +30,7 @@ const SCREENS = [
   ['order: offer empty', seed(), '#order'],
   ['order: all overview', seed({ 'sp.platform': JSON.stringify('all') }), '#order'],
   ['platform: long custom name', seed({ 'sp.platforms': JSON.stringify([{ id: 'p-long', name: 'An exceptionally long delivery platform name' }]), 'sp.platform': JSON.stringify('p-long') }), '#order'],
-  ['settings: duplicate platform', seed(), '#settings', async (p) => { await p.fill('[name=platformName]', 'All'); await p.click('#platform-form button'); }],
+  ['settings: duplicate platform', seed(), '#settings', async (p) => { await p.evaluate(() => document.querySelectorAll('details.more-details').forEach(d=>{d.open=true;})); await p.fill('[name=platformName]', 'All'); await p.click('#platform-form button'); }],
   ['order: offer + picker open', seed(), '#order', async (p) => { await offerField(p, 'fee', '5'); await offerField(p, 'miles', '2'); await p.fill('.picker-input', 'n'); }],
   ['order: search results', seed(), '#order', async (p) => { await p.fill('.picker-input', 'nand'); await p.waitForTimeout(600); }],
   ['order: offer + place picked', seed({ 'sp.order': JSON.stringify({ step: 'offer', fee: '5', miles: '2', placeId: 'n' }) }), '#order'],
@@ -65,7 +64,7 @@ const SIZES = [['Pixel 7 (412px)', 412], ['small phone (320px)', 320], ['large t
       if (act) { await act(p); await p.waitForTimeout(120); }
       const where = `${name} [${scheme}, ${sizeName}]`;
       const r = await p.evaluate(() => {
-        const vis = (e) => { const s = getComputedStyle(e); const r = e.getBoundingClientRect(); return s.visibility !== 'hidden' && s.display !== 'none' && r.width > 0 && r.height > 0 && e.type !== 'file'; };
+        const vis = (e) => { const s = getComputedStyle(e); const r = e.getBoundingClientRect(); const closed = e.closest('details:not([open])'); if (closed && !(e.tagName === 'SUMMARY' && e.parentElement === closed)) return false; return s.visibility !== 'hidden' && s.display !== 'none' && r.width > 0 && r.height > 0 && e.type !== 'file'; };
         const sel = 'a[href], button, input, textarea, select, summary, [tabindex]:not([tabindex="-1"])';
         const els = [...document.querySelectorAll(sel)].filter(vis);
         const name = (e) => (e.id ? '#' + e.id : '') || e.getAttribute('name') || e.getAttribute('aria-label') || e.textContent.trim().replace(/\s+/g, ' ').slice(0, 28) || e.tagName;

@@ -87,12 +87,14 @@ const ok = (cond, msg) => { if (cond) pass++; else { fail++; console.log('FAIL:'
   await p.fill('[name=earnings]', '75');
   ok((await p.textContent('#preview')).includes('/hr'), 'live preview appears');
   ok((await submit()).includes('miles'), 'missing miles error');
+  await p.evaluate(() => document.querySelectorAll('details.more-details').forEach(d=>{d.open=true;}));
   await p.fill('[name=endOdo]', '48200');
   ok(await p.inputValue('[name=miles]') === '', 'miles not filled when end < start');
   await p.fill('[name=miles]', '5');
   ok((await submit()).includes('lower'), 'end odo < start odo error');
   await p.fill('[name=endOdo]', '48240');
   ok(await p.inputValue('[name=miles]') === '30', 'miles auto-filled from odometer');
+  await p.evaluate(() => document.querySelectorAll('details.more-details').forEach(d=>{d.open=true;}));
   const startVal = await p.inputValue('[name=start]');
   await p.fill('[name=end]', startVal);
   ok((await submit()).includes('after'), 'end before start error');
@@ -123,7 +125,7 @@ const ok = (cond, msg) => { if (cond) pass++; else { fail++; console.log('FAIL:'
 
   // 8. done -> home summaries
   await tap('#done'); ok(await hash() === '#home', 'done goes home');
-  ok((await p.textContent('main')).includes('Today') && !(await p.textContent('main')).includes('No shifts yet'), 'today summary populated');
+  ok((await p.textContent('#net-today')).includes('Net earnings today') && !(await p.textContent('main')).includes('Saved shift summaries'), 'net earnings card only, no saved summaries fold-out');
   ok((await p.getAttribute('#odo', 'placeholder')) === 'Last: 48240', 'last odometer hint');
   ok(await p.evaluate(() => scrollY) === 0, 'new screen opens at the top');
   ok((await p.textContent('#net-today .net-total')).includes('£66.45'), 'net earnings today: ' + await p.textContent('#net-today .net-total'));
@@ -131,6 +133,7 @@ const ok = (cond, msg) => { if (cond) pass++; else { fail++; console.log('FAIL:'
   // 9. add a past shift (miles typed, no odometer), different week
   await tap('.tab[data-tab="history"]'); await tap('text=+ Add a past shift'); ok(await hash() === '#add', 'add a past shift from History');
   await p.fill('[name=earnings]', '40'); await p.fill('[name=miles]', '12.5');
+  await p.evaluate(() => document.querySelectorAll('details.more-details').forEach(d=>{d.open=true;}));
   await p.fill('[name=start]', '2026-10-01T18:00'); await p.fill('[name=end]', '2026-10-01T21:00');
   await submit(); ok((await hash()).startsWith('#shift/'), 'past shift saved');
   await tap('[data-tab=history]');
@@ -204,12 +207,14 @@ const ok = (cond, msg) => { if (cond) pass++; else { fail++; console.log('FAIL:'
   ok(await p.evaluate(() => document.activeElement.name) === 'fee', 'clear refocuses fee');
   ok(!(await p.textContent('main')).toLowerCase().includes('cheat'), 'no cheat sheet');
   await tap('#gear');
+  await p.evaluate(() => document.querySelectorAll('details.more-details').forEach(d=>{d.open=true;}));
   await p.fill('[name=goodPerHour]', '20'); await p.fill('[name=okPerHour]', '15'); await p.fill('[name=stopMins]', '5');
   await tap('[data-tab=order]');
   await offerField(p, 'fee', '4'); await offerField(p, 'miles', '1.5');
   res = await p.textContent('#order-result');
   ok(res.includes('£18.27/hr') && res.includes('Borderline') && res.includes('11 min') && (await p.textContent('#offer-calculation')).includes('from £20.00/hr, borderline from £15.00/hr'), 'order settings take effect: ' + res.replace(/\s+/g, ' '));
   await tap('#gear');
+  await p.evaluate(() => document.querySelectorAll('details.more-details').forEach(d=>{d.open=true;}));
   await p.fill('[name=goodPerHour]', '12'); await p.fill('[name=okPerHour]', '10'); await p.fill('[name=stopMins]', '8');
   await tap('[data-tab=home]');
 
@@ -316,6 +321,7 @@ const ok = (cond, msg) => { if (cond) pass++; else { fail++; console.log('FAIL:'
   await p.fill('.picker-input', ''); await tap('#clear');
   // Work area
   await tap('#gear');
+  await p.evaluate(() => document.querySelectorAll('details.more-details').forEach(d => { d.open = true; }));
   await p.fill('#area', 'Leeds'); await p.locator('#area').blur(); await p.waitForTimeout(300);
   ok((await ls('sp.area')).name === 'Leeds, West Yorkshire' && await p.inputValue('#area') === 'Leeds, West Yorkshire', 'work area looked up and saved');
   await p.fill('#area', 'Nowhereville'); await p.locator('#area').blur(); await p.waitForTimeout(300);
@@ -357,7 +363,7 @@ const ok = (cond, msg) => { if (cond) pass++; else { fail++; console.log('FAIL:'
   await p.evaluate(() => { const a = JSON.parse(localStorage['sp.active']); a.start = new Date(Date.now() - 2 * 3600e3).toISOString(); localStorage['sp.active'] = JSON.stringify(a); });
   await p.reload(); await p.waitForTimeout(100);
   await tap('#end');
-  ok((await p.textContent('main')).includes('from all your apps'), 'earnings label covers all apps');
+  ok((await p.textContent('main')).includes('all apps'), 'earnings label covers all apps');
   // Draft survives the app being closed; Finished time isn't frozen
   await p.fill('[name=earnings]', '55.5'); await p.fill('[name=endOdo]', '999');
   await p.reload(); await p.waitForTimeout(150);

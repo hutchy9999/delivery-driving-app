@@ -117,6 +117,7 @@ const URL = 'http://localhost:8765/';
     await route('#end');
     await page.fill('[name=earnings]', '70');
     await page.fill('[name=miles]', '30');
+    await page.evaluate(() => document.querySelectorAll('details.more-details').forEach(d=>{d.open=true;}));
     await page.fill('[name=start]', '2026-10-23T17:00');
     await page.fill('[name=end]', await page.evaluate(() => { const d = new Date(Date.now() + 60000); const pad = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; }));
     await page.click('#f button[type=submit]');

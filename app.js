@@ -585,11 +585,7 @@ function bindChart() {
 // Re-draws the Net earnings card in place (keeping its details open and focus), so the live figure stays current.
 function refreshNet() {
   if (!$('#net-today')) return;
-  const open = !!$('.net-details')?.open;
-  const focused = document.activeElement?.matches('#net-today summary');
   $('#net-today').outerHTML = netEarningsCard();
-  $('.net-details').open = open;
-  if (focused) $('#net-today summary').focus({ preventScroll: true });
 }
 
 function refreshChart(force = false) {
@@ -613,24 +609,10 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) { if
 
 function netEarningsCard() {
   const model = profitChartModel('today');
-  const point = model.points[model.points.length - 1];
-  const deliveries = todaysDeliveries();
-  const rows = new Map();
-  for (const d of deliveries) {
-    const name = platformName(d.platformId, d.platformName);
-    rows.set(name, (rows.get(name) || 0) + (Number(d.fee) || 0));
-  }
   return `<section class="card net-today" id="net-today" data-platform-summary>
     <div class="net-heading"><h2>Net earnings today</h2>
       <div class="big net-total ${model.total < 0 ? 'neg' : ''}">${money(model.total)}</div></div>
-    <div class="net-context"><p class="muted small">All platforms · ${model.estimated ? 'estimated · ' : ''}before tax</p>
-      <p class="muted small">${deliveries.length} completed ${deliveries.length === 1 ? 'delivery' : 'deliveries'}</p></div>
-    <details class="net-details"><summary>Payments and expenses</summary>
-      <div class="line"><span>Recorded shift earnings</span><b>${money(point?.earnings || 0)}</b></div>
-      <div class="line"><span>Fuel, maintenance & insurance</span><b>−${money(point?.costs || 0)}</b></div>
-      ${[...rows].map(([name, fees]) => `<div class="line" data-provider-payment><span>${esc(name)} payments</span><b>${money(fees)}</b></div>`).join('')}
-      <p class="muted small">Provider payments are before costs. Live net uses completed linked orders and elapsed insurance; unrecorded travel can make it optimistic. Final earnings and total mileage are reconciled when saving the shift. Saved shifts are grouped by start date. Figures exclude depreciation.</p>
-    </details>
+    <p class="muted small net-context">${model.estimated ? 'Estimated · ' : ''}before tax</p>
     ${store.active && toLocalInput(store.active.start).slice(0, 10) !== toLocalInput(new Date()).slice(0, 10) ? '<p class="muted small">Includes the current overnight shift from its start.</p>' : ''}
     ${model.incomplete ? '<p class="warn-note small">Missing offer fees or mileage: net earnings are incomplete.</p>' : ''}
   </section>`;
@@ -671,21 +653,6 @@ document.addEventListener('keydown', (event) => {
   const options = $('.shift-options[open]');
   if (event.key === 'Escape' && options) { options.open = false; $('summary', options).focus(); }
 });
-
-function summaryCard(label, shifts) {
-  const t = sumResults(shifts.map(calcShift));
-  if (!shifts.length) return `<div class="card summary"><h2>${label}</h2><p class="muted">No shifts yet</p></div>`;
-  return `
-    <div class="card summary">
-      <h2>${label}</h2>
-      <div class="big ${profitClass(t.profitPerHour)}">${money(t.profitPerHour)}<span>/hr profit</span></div>
-      <div class="row3">
-        <div><b>${money(t.profit)}</b><small>profit</small></div>
-        <div><b>${duration(t.hours)}</b><small>worked</small></div>
-        <div><b>${num(t.miles, 0)}</b><small>miles</small></div>
-      </div>
-    </div>`;
-}
 
 function renderHome(view) {
   const active = store.active;
@@ -728,11 +695,6 @@ function renderHome(view) {
     return;
   }
 
-  const now = new Date();
-  const today = new Date(now); today.setHours(0, 0, 0, 0);
-  const week = startOfWeek(now);
-  const todays = shifts.filter((s) => new Date(s.start) >= today);
-  const weeks = shifts.filter((s) => new Date(s.start) >= week);
   const lastOdo = shifts.length ? shifts[0].endOdo : '';
 
   view.innerHTML = `
@@ -745,7 +707,7 @@ function renderHome(view) {
       </label>
     </div>
     ${settingsNote}
-    ${shifts.length ? `<details class="card saved-summaries"><summary>Saved shift summaries</summary>${summaryCard('Today · all platforms', todays)}${summaryCard('This week · all platforms', weeks)}</details>` : ''}`;
+    `;
 
   $('#start').onclick = () => {
     store.active = { id: newId(), start: new Date().toISOString(), startOdo: $('#odo').value.trim() };
@@ -879,46 +841,44 @@ function renderShiftForm(view, mode, id) {
     shift = { start: new Date(end - 4 * 3600000).toISOString(), end: end.toISOString(), startOdo: '', endOdo: '', miles: '', earnings: '', note: '', settings: store.settings };
   }
 
+  const startOdoField = `<label class="field"><span>Odometer start</span>
+          <input name="startOdo" type="number" inputmode="decimal" value="${esc(shift.startOdo)}"></label>`;
+  const milesField = `<label class="field"><span>Miles driven <small>(from the odometer, or type it)</small></span>
+        <input name="miles" type="number" inputmode="decimal" step="0.1" min="0" value="${esc(shift.miles)}"></label>`;
+  const startedField = `<label class="field"><span>Started</span>
+        <input name="start" type="datetime-local" value="${toLocalInput(shift.start)}"></label>`;
+  const finishedField = `<label class="field"><span>Finished</span>
+        <input name="end" type="datetime-local" value="${toLocalInput(shift.end)}"></label>`;
+  const breaksField = `<label class="field"><span>Breaks (minutes)</span>
+        <input name="breakMins" type="number" inputmode="decimal" step="1" min="0" value="${Math.round(breakMinutes(shift, shift.end))}"></label>`;
+  const noteField = `<label class="field"><span>Note <small>(optional)</small></span>
+        <input name="note" type="text" value="${esc(shift.note)}" maxlength="120"></label>`;
   const heading = { end: 'End shift', add: 'Add a past shift', edit: 'Edit shift' }[mode];
   view.innerHTML = `
     <h2>${heading}</h2>
     <form id="f" class="card" novalidate>
       ${mode === 'end' ? `<section class="summary-import" id="summary-import" data-state="idle" aria-labelledby="summary-heading">
         <h3 id="summary-heading">Just Eat shift summary</h3>
-        <p class="muted small">Screenshot today’s Just Eat earnings summary (the list of delivery runs) and upload it here. Up to ${SUMMARY_MAX}; select them together.</p>
+        <p class="muted small">Your Just Eat earnings summary: up to ${SUMMARY_MAX} screenshots, selected together.</p>
         <input id="summary-files" class="sr-file" type="file" multiple accept="image/png,image/jpeg,image/webp,image/bmp">
         <label class="btn primary upload-btn" for="summary-files" id="summary-btn">Upload summary screenshots</label>
         <div class="upload-bar" id="summary-bar" role="progressbar" aria-label="Reading the summary" aria-valuemin="0" aria-valuemax="100" hidden><span id="summary-bar-fill"></span></div>
-        <p class="upload-status small" id="summary-status" role="status">Your jobs, pay and waits are worked out from this. Read on this phone; never uploaded.</p>
+        <p class="upload-status small" id="summary-status" role="status">Read on this phone. Never uploaded.</p>
         <div class="summary-result small" id="summary-result" hidden></div>
       </section>` : ''}
       <label class="field">
-        <span>Total earnings from all your apps, including tips (£) <small>(tips added later? Edit the shift then)</small></span>
+        <span>Total earnings, all apps (£)</span>
         <input name="earnings" type="number" inputmode="decimal" step="0.01" min="0" value="${esc(shift.earnings)}" placeholder="e.g. 75.40" required>
       </label>
       ${mode === 'end' ? longShiftNote(store.active) : ''}
-      <div class="pair">
-        <label class="field"><span>Odometer start</span>
-          <input name="startOdo" type="number" inputmode="decimal" value="${esc(shift.startOdo)}"></label>
+      ${mode === 'end' ? `<label class="field"><span>Odometer end</span>
+          <input name="endOdo" type="number" inputmode="decimal" value="${esc(shift.endOdo)}"></label>
+        <details class="more-details" id="more-details"${shift.startOdo ? '' : ' open'}><summary>More details</summary>
+          ${startOdoField}${milesField}${startedField}${finishedField}${breaksField}${noteField}
+        </details>` : `<div class="pair">${startOdoField}
         <label class="field"><span>Odometer end</span>
           <input name="endOdo" type="number" inputmode="decimal" value="${esc(shift.endOdo)}"></label>
-      </div>
-      <label class="field">
-        <span>Miles driven <small>(filled in from the odometer, or type it)</small></span>
-        <input name="miles" type="number" inputmode="decimal" step="0.1" min="0" value="${esc(shift.miles)}">
-      </label>
-      <label class="field"><span>Started</span>
-        <input name="start" type="datetime-local" value="${toLocalInput(shift.start)}"></label>
-      <label class="field"><span>Finished</span>
-        <input name="end" type="datetime-local" value="${toLocalInput(shift.end)}"></label>
-      <label class="field">
-        <span>Breaks (minutes) <small>(time not counted in your hours)</small></span>
-        <input name="breakMins" type="number" inputmode="decimal" step="1" min="0" value="${Math.round(breakMinutes(shift, shift.end))}">
-      </label>
-      <label class="field">
-        <span>Note <small>(optional, e.g. "rainy Friday")</small></span>
-        <input name="note" type="text" value="${esc(shift.note)}" maxlength="120">
-      </label>
+      </div>${milesField}${startedField}${finishedField}${breaksField}${noteField}`}
       <div id="preview" class="preview"></div>
       <p id="err" class="error" hidden></p>
       <button class="btn primary huge" type="submit">${mode === 'end' ? 'Finish & save' : 'Save'}</button>
@@ -1447,6 +1407,8 @@ function renderOrder(view) {
   const record = active ? order : { platformId: store.platform };
   const context = `<div class="order-platform-context">${platformBadge(record)}
     ${active && store.platform !== 'all' && store.platform !== order.platformId ? `<p class="muted small">Current order: ${esc(platformName(order.platformId, order.platformName))}. Changing provider in Settings does not change this order.</p>` : ''}</div>`;
+  // The automatic workflow's offer screen is just the upload and the result: no provider pill.
+  if (!active && workflowMode() === 'auto') return;
   const steps = $('.steps', view);
   if (steps) steps.insertAdjacentHTML('afterend', context);
   else view.insertAdjacentHTML('afterbegin', context);
@@ -1490,7 +1452,7 @@ function renderOffer(view) {
       ${simple ? '' : '<div id="offer-place"></div>'}
       <p class="error" id="offer-error" role="alert" hidden></p>
       ${auto ? '' : `<button class="btn primary huge" type="button" id="take">${simple ? 'Confirm' : 'Picked up'}</button>`}
-      ${simple ? '<details class="offer-how" id="offer-how"><summary>How this is worked out</summary><p class="small" id="offer-profit-costs"></p><p class="muted small" id="offer-estimate-note">Estimated from mileage and your configured speed and stop allowance, before tax. Actual waiting and return travel may change the result.</p></details>' : `<details class="offer-extra"${o.mins !== '' ? ' open' : ''}><summary>Offer time & calculation</summary>
+      ${simple ? '' : `<details class="offer-extra"${o.mins !== '' ? ' open' : ''}><summary>Offer time & calculation</summary>
         <label class="field"><span>Minutes <small>(optional, if the offer shows a time)</small></span>
           <input name="mins" type="number" inputmode="numeric" min="0" placeholder="Leave blank to estimate" value="${esc(o.mins)}"></label>
         <p class="muted small" id="offer-calculation"></p>
@@ -1591,7 +1553,6 @@ function renderOffer(view) {
     const stopEstimate=basicTotal?trafficStops():null;
     const basicMinutes=basicTotal?(s.townMph>0?miles/s.townMph*60:0)+stopEstimate.total:null;
     const r = feeText !== '' && milesText !== '' && fee >= 0 && miles >= 0 ? calcOrder(s, fee, usingTraffic?route.miles:miles, usingTraffic?route.total:usingEta?etaState.minutes:basicTotal?basicMinutes:mins, wait) : null;
-    if($('#offer-estimate-note'))$('#offer-estimate-note').textContent=usingEta?`Total job time from Just Eat’s arrival times: ${num(etaState.toFirst)} min to the first stop + ${num(etaState.span)} min to the last drop-off (${etaState.lastLabel}) + ${num(etaState.handover)} min parking/handover (${etaState.source==='screenshot'?'measured from the screenshot’s clock':'measured from this phone’s clock'})${etaState.learned?`, ${etaState.learned.offset>=0?'+':'−'}${num(Math.abs(etaState.learned.offset))} min because over your last ${etaState.learned.samples} jobs Just Eat’s times ran ${etaState.learned.offset>=0?'short':'long'}`:''}. Profit is before tax and excludes travel after the final drop-off.`:usingTraffic?'Estimated total job time includes traffic-aware driving, collection delay and parking/handover. Profit is before tax and excludes travel after the final drop-off.':basicTotal?'Basic total-time estimate uses offer miles, configured speed, collection wait and handover allowances. Live traffic is not included.':'Estimated from mileage and your configured speed and stop allowance, before tax. Actual waiting and return travel may change the result.';
     const trafficHost=$('#offer-traffic');trafficHost.hidden=!TrafficSettings.config().enabled;
     if(!trafficHost.hidden){
       const waitDescription=route?(route.stops.learned?`lifetime average of ${route.stops.samples} recorded waits at ${esc(route.stops.placeName)}`:`Settings default · ${route.stops.samples} recorded waits; needs 3`):'';
@@ -1618,12 +1579,11 @@ function renderOffer(view) {
     if (!waitLines.length && (pickupLines.length || placeId)) waitLines.push(pickupLines.length > 1 ? 'No wait history for these pickups yet' : 'No wait history for this pickup yet');
     $('#order-result').innerHTML = `
       <div class="offer-verdict ${r.grade}">
-        <p class="offer-meta">${money(fee)} offer · <b id="offer-total-time">${Math.round(r.mins)} min</b> <span>${usingEta ? 'total time (Just Eat ETAs)' : usingTraffic ? 'total job time (est.)' : basicTotal ? 'total time (basic)' : r.estimated ? 'estimated' : 'from offer'}</span></p>
+        <p class="offer-meta">${money(fee)} offer · <b id="offer-total-time">${Math.round(r.mins)} min</b> <span>${usingEta ? `total time (Just Eat ETAs${etaState.learned ? `, ${etaState.learned.offset >= 0 ? '+' : '−'}${num(Math.abs(etaState.learned.offset))} min learned` : ''})` : usingTraffic ? 'total job time (est.)' : basicTotal ? 'total time (basic)' : r.estimated ? 'estimated' : 'from offer'}</span></p>
         <div class="offer-rate">${money(r.hourly)}<small>${usingTraffic||basicTotal||usingEta?'/hr effective profit':'/hr profit'}</small></div>
         <div class="verdict"><span class="verdict-icon" aria-hidden="true">${icon}</span>${word}</div>
         ${waitLines.length ? `<p class="offer-wait small" id="offer-wait">${waitLines.join('<br>')}</p>` : ''}
       </div>`;
-    if ($('#offer-profit-costs')) $('#offer-profit-costs').textContent = `Profit ${money(r.profit)} after ${money(r.costs)} of fuel, maintenance and insurance.`;
     if ($('#offer-calculation')) $('#offer-calculation').innerHTML = `${usingEta?'Uses Just Eat’s arrival times for every stop, plus your handover allowance. Offer miles are used for costs. ':usingTraffic?'Uses traffic-aware driving + collection and handover estimates. Route mileage replaces offer miles in this preview; it is not added twice. ':r.estimated ? `Time estimated: ${num(miles)} mi at ${num(s.townMph)} mph + ${stops}. ` : 'Uses the entered offer time. '}Worth taking from ${money(s.goodPerHour)}/hr, borderline from ${money(s.okPerHour)}/hr`;
   };
 
@@ -2151,10 +2111,10 @@ function buildLabel() {
 
 function renderSettings(view) {
   const s = store.settings;
-  const field = (name, label, hint, step = '0.01') => `
+  const field = (name, label, hint, step = '0.01', form = '') => `
     <label class="field">
       <span>${label}${hint ? ` <small>${hint}</small>` : ''}</span>
-      <input name="${name}" type="number" inputmode="decimal" step="${step}" min="0" value="${esc(s[name])}">
+      <input name="${name}" type="number" inputmode="decimal" step="${step}" min="0" value="${esc(s[name])}"${form ? ` form="${form}"` : ''}>
     </label>`;
 
   view.innerHTML = `
@@ -2167,21 +2127,6 @@ function renderSettings(view) {
       </div>
       <p class="muted small">Automatic: no Confirm or Finish taps; upload your Just Eat summary when you end the shift. Simple: Confirm, then Finish job. Detailed adds restaurant and timing steps. Applies to your next job.</p>
     </section>
-    <section class="card">
-      <h2>Delivery location</h2>
-      <button class="btn" id="capture-setting" aria-pressed="${captureEnabled()}">${captureEnabled() ? 'On' : 'Off'} · Save location after Delivered</button>
-      <p class="muted small">Saves a location when you tap Delivered (up to 5 seconds). Kept on this phone and in backups.</p>
-    </section>
-    <section class="card">
-      <h2>Delivery provider</h2>
-      <nav id="platform-selector" class="platform-selector" aria-label="Delivery provider"></nav>
-      <p class="muted small">For new orders and history. Shift profit always includes every provider.</p>
-      <form id="platform-form">
-        <label class="field"><span>New platform name</span><input name="platformName" maxlength="40" placeholder="e.g. Uber Eats" autocomplete="off" required></label>
-        <p id="platform-error" class="error" role="alert" hidden></p>
-        <button class="btn" type="submit">Add platform</button>
-      </form>
-    </section>
     <form id="sf" class="card" novalidate>
       <h2>Car & fuel</h2>
       ${field('fuelPrice', 'Petrol price (£ per litre)', '', '0.001')}
@@ -2192,27 +2137,48 @@ function renderSettings(view) {
       <h2>Order calculator</h2>
       ${field('goodPerHour', 'Worth taking from (£ per hour)', '')}
       ${field('okPerHour', 'Borderline from (£ per hour)', '')}
-      ${field('townMph', 'Average town speed (mph)', '', '1')}
-      ${field('stopMins', 'Stop time per order (minutes)', '(restaurants you haven\'t timed)', '1')}
-      ${field('handoverMins', 'Parking & handover (minutes)', '', '1')}
       <div id="derived" class="preview"></div>
       <button class="btn primary huge" type="submit">Save settings</button>
       <p class="muted small">Saves automatically. Only affects new shifts.</p>
     </form>
 
-    <div class="card">
-      <h2>Restaurant search</h2>
-      <label class="field"><span>Work area <small>(town, city or postcode area)</small></span>
-        <input id="area" type="text" autocomplete="off" value="${esc(store.area.name)}" placeholder="e.g. Manchester"></label>
-      <p class="muted small" id="area-status">Searches show restaurants within about 12 miles of ${esc(store.area.name)}.</p>
-      <p class="muted small">Only your search text or postcode is sent (to Photon, Postcodes.io and Overpass).</p>
-      <a class="btn" href="#places">Saved places</a>
-    </div>
+    <details class="card more-details" id="settings-more">
+      <summary>More settings</summary>
+      <div class="settings-sub">
+        <h2>Order estimates</h2>
+        ${field('townMph', 'Average town speed (mph)', '', '1', 'sf')}
+        ${field('stopMins', 'Stop time per order (minutes)', '(restaurants you haven\'t timed)', '1', 'sf')}
+        ${field('handoverMins', 'Parking & handover (minutes)', '', '1', 'sf')}
+      </div>
+      <div class="settings-sub">
+        <h2>Delivery location</h2>
+        <button class="btn" id="capture-setting" aria-pressed="${captureEnabled()}">${captureEnabled() ? 'On' : 'Off'} · Save location after Delivered</button>
+        <p class="muted small">Saves a location when you tap Delivered (up to 5 seconds). Kept on this phone and in backups.</p>
+      </div>
+      <div class="settings-sub">
+        <h2>Delivery provider</h2>
+        <nav id="platform-selector" class="platform-selector" aria-label="Delivery provider"></nav>
+        <p class="muted small">For new orders and history. Shift profit always includes every provider.</p>
+        <form id="platform-form">
+          <label class="field"><span>New platform name</span><input name="platformName" maxlength="40" placeholder="e.g. Uber Eats" autocomplete="off" required></label>
+          <p id="platform-error" class="error" role="alert" hidden></p>
+          <button class="btn" type="submit">Add platform</button>
+        </form>
+      </div>
+      <div class="settings-sub">
+        <h2>Restaurant search</h2>
+        <label class="field"><span>Work area <small>(town, city or postcode area)</small></span>
+          <input id="area" type="text" autocomplete="off" value="${esc(store.area.name)}" placeholder="e.g. Manchester"></label>
+        <p class="muted small" id="area-status">Searches show restaurants within about 12 miles of ${esc(store.area.name)}.</p>
+        <p class="muted small">Only your search text or postcode is sent (to Photon, Postcodes.io and Overpass).</p>
+      </div>
+    </details>
 
     <div class="card">
       <h2>Your data</h2>
       <p class="muted small">Stored only on this phone. Back up now and then: uninstalling deletes everything.</p>
       <p class="small"><b>Last backup:</b> ${store.lastBackup ? `${dateLabel(store.lastBackup)} (${Math.floor(hoursSince(store.lastBackup) / 24)} days ago)` : 'never'}</p>
+      <a class="btn" href="#places">Saved places</a>
       <button class="btn" id="csv">Export shifts as spreadsheet (CSV)</button>
       <button class="btn" id="backup">Download backup file</button>
       <button class="btn" id="restore">Restore from backup file</button>
@@ -2271,6 +2237,11 @@ function renderSettings(view) {
   };
   f.addEventListener('input', updateDerived);
   f.addEventListener('change', (e) => {
+    if (e.target.value.trim() === '') e.target.value = store.settings[e.target.name];
+    persist(false);
+  });
+  $('#settings-more').addEventListener('change', (e) => {
+    if (e.target.form !== f) return;
     if (e.target.value.trim() === '') e.target.value = store.settings[e.target.name];
     persist(false);
   });
