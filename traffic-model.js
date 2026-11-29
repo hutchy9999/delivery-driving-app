@@ -14,16 +14,26 @@ const TrafficModel = (() => {
       [p.postcode,p.lookupPostcode,p.address].some(value=>postcode(value)===pc));
     return candidates.length===1?candidates[0]:null;
   }
-  function stops(settings,place,deliveries,dropoffs) {
-    const fallback=Number.isFinite(+settings.trafficWaitMins)?Math.max(0,+settings.trafficWaitMins):8;
+  // Every independent recorded wait at a branch (linked jobs plus the branch's own list), without double counting a job.
+  function waitSamples(place,deliveries) {
     const observations=new Map();
     const valid=mins=>typeof mins==='number'&&Number.isFinite(mins)&&mins>=0&&mins<=1440;
     if(place) {
-      const linked=deliveries.filter(d=>d.placeId===place.id);
+      const linked=(deliveries||[]).filter(d=>d.placeId===place.id);
       for(const d of linked){const mins=deliveryWaitMinutes(d);if(valid(mins)&&(manualWaitMinutes(d)!==null||mins<=90))observations.set(d.id?'job:'+d.id:'at:'+d.collectedAt,mins);}
       for(const w of place.waits||[]){const key=w.orderId?'job:'+w.orderId:'at:'+w.at;if(!observations.has(key)&&valid(w.mins))observations.set(key,w.mins);}
     }
-    const samples=[...observations.values()];
+    return [...observations.values()];
+  }
+  // What to show on the offer screen: the average wait recorded here, and whether there are enough visits (3) to trust it.
+  function waitSummary(place,deliveries) {
+    const samples=waitSamples(place,deliveries);
+    if(!place||!samples.length)return {name:place?.name||'',visits:0,mean:null,reliable:false};
+    return {name:place.name||'',visits:samples.length,mean:samples.reduce((sum,mins)=>sum+mins,0)/samples.length,reliable:samples.length>=3};
+  }
+  function stops(settings,place,deliveries,dropoffs) {
+    const fallback=Number.isFinite(+settings.trafficWaitMins)?Math.max(0,+settings.trafficWaitMins):8;
+    const samples=waitSamples(place,deliveries);
     // Lifetime arithmetic mean after three independent recorded collections.
     const wait=samples.length>=3?samples.reduce((sum,mins)=>sum+mins,0)/samples.length:fallback;
     const handover=Math.max(0,Number(settings.handoverMins)||0)*dropoffs;
@@ -35,6 +45,6 @@ const TrafficModel = (() => {
     if(!r||!Number.isFinite(r.durationMillis)||r.durationMillis<0||r.durationMillis>43200000||!Number.isFinite(r.distanceMeters)||r.distanceMeters<0)throw Error('No usable driving route returned. Using the mileage estimate.');
     return {minutes:r.durationMillis/60000,metres:r.distanceMeters};
   }
-  return {postcode,matchPlace,stops,routeValues};
+  return {postcode,matchPlace,stops,waitSummary,routeValues};
 })();
 if(typeof module!=='undefined')module.exports=TrafficModel;

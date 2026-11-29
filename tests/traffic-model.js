@@ -22,4 +22,9 @@ assert.throws(()=>M.routeValues({routes:[{durationMillis:600000,distanceMeters:1
 assert.throws(()=>M.routeValues({routes:[{durationMillis:NaN,distanceMeters:1}]}));
 const s={fuelPrice:1.4,mpg:45,maintPence:5,insurancePerHour:1,goodPerHour:12,okPerHour:10};
 const estimate=calcOrder(s,10,4,40);assert.ok(Math.abs(estimate.costs-(4*(1.4*4.54609/45+.05)+40/60))<1e-8,'route miles charged once, insurance includes stops');
+{const ws=M.waitSummary;
+ assert.deepEqual(ws(null,[]),{name:'',visits:0,mean:null,reliable:false});assert.equal(ws(place,[]).visits,0);
+ let w=ws({...place,waits:[{orderId:'a',mins:12}]},[]);assert.equal(w.visits,1);assert.equal(w.mean,12);assert.equal(w.reliable,false,'one visit is only an early figure');
+ w=ws({...place,waits:[{orderId:'a',mins:10},{orderId:'b',mins:20},{orderId:'c',mins:30}]},[]);assert.equal(w.mean,20);assert.equal(w.reliable,true);assert.equal(w.name,place.name);
+ assert.equal(ws({...place,waits:[{orderId:'d',mins:20}]},jobs).visits,M.stops(settings,{...place,waits:[{orderId:'d',mins:20}]},jobs,1).samples,'same observations as the estimate uses');}
 console.log('Traffic local model passed: postcode/branch identity, three-observation threshold, lifetime/corrected waits, multiple handovers, traffic fallback and costs.');

@@ -516,3 +516,4 @@ a.btn.link { text-decoration: underline; }
   .platform-pill.custom[aria-pressed="true"] { border-color: #cbb6ff; background: #30263f; color: #cbb6ff; }
   .platform-badge.custom { background: #30263f; color: #cbb6ff; }
 }
+.offer-wait { margin: 10px 0 0; text-align: center; }

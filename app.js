@@ -1394,6 +1394,14 @@ function renderOffer(view) {
     const stops = wait !== null
       ? `${Math.round(wait)} min avg wait at ${esc(place.name)} + ${num(s.handoverMins)} min parking & handover`
       : `${num(s.stopMins)} min stops`;
+    // Average wait already recorded at this pickup (shown for information; it does not change the £/hr).
+    const pickupLines = String(store.order.offerDetails?.pickup || '').split('\n').map((t) => t.trim()).filter(Boolean);
+    const waitPlaces = !simple && getPlace(placeId) ? [getPlace(placeId)] : pickupLines.map((t) => TrafficModel.matchPlace(t, store.places)).filter(Boolean);
+    const waitLines = waitPlaces.map((p) => {
+      const w = TrafficModel.waitSummary(p, store.deliveries);
+      return w.visits ? `Usual wait at ${esc(w.name)}: <b>${num(Math.round(w.mean))} min</b> (${w.visits} visit${w.visits === 1 ? '' : 's'}${w.reliable ? '' : ' · early figure'})` : `No waits recorded at ${esc(w.name)} yet`;
+    });
+    if (!waitLines.length && (pickupLines.length || placeId)) waitLines.push(pickupLines.length > 1 ? 'No wait history for these pickups yet' : 'No wait history for this pickup yet');
     $('#order-result').innerHTML = `
       <div class="offer-verdict ${r.grade}">
         <div class="offer-verdict-heading"><div class="offer-rate">${money(r.hourly)}<small>${usingTraffic||basicTotal||usingEta?'/hr effective profit':'/hr profit'}</small></div>
@@ -1403,6 +1411,7 @@ function renderOffer(view) {
           <div><b>${money(r.costs)}</b><small>costs</small></div>
           <div><b id="offer-total-time">${Math.round(r.mins)} min</b><small>${usingEta ? 'total time (Just Eat ETAs)' : usingTraffic ? 'total job time (est.)' : basicTotal ? 'total time (basic)' : r.estimated ? 'estimated' : 'from offer'}</small></div>
         </div>
+        ${waitLines.length ? `<p class="offer-wait small" id="offer-wait">${waitLines.join('<br>')}</p>` : ''}
       </div>`;
     if ($('#offer-calculation')) $('#offer-calculation').innerHTML = `${usingEta?'Uses Just Eat’s arrival times for every stop, plus your handover allowance. Offer miles are used for costs. ':usingTraffic?'Uses traffic-aware driving + collection and handover estimates. Route mileage replaces offer miles in this preview; it is not added twice. ':r.estimated ? `Time estimated: ${num(miles)} mi at ${num(s.townMph)} mph + ${stops}. ` : 'Uses the entered offer time. '}Worth taking from ${money(s.goodPerHour)}/hr, borderline from ${money(s.okPerHour)}/hr`;
   };

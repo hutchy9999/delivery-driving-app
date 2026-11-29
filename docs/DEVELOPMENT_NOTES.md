@@ -343,3 +343,7 @@ At James's request the Shift (home) page no longer shows the profit graph, the "
 - At Confirm the unadjusted ETA prediction is stored on the job as `etaPrediction {base, shown, at, source}` (`at` = the screenshot time, so the comparison starts where Just Eat's estimate started). `ETAModel.learnedOffset` compares `base` with the time from `at` to Finish for the last 30 jobs, ignoring jobs under 3 min or over 180 min (or over 3x+30 min of the prediction); with at least 5 usable jobs it adds the median shortfall (capped at -5..+25 min) to new estimates and says so in the estimate note. Using the median and the unadjusted base avoids outliers and a feedback loop. Finish is a tap, so tap lag is learned as part of the offset.
 - Not yet used: restaurant-specific waits, two-pickup offers measured separately, and time-of-day effects.
 
+## Recorded pickup waits on the offer screen (Nov 2026)
+
+Under the verdict the offer screen now shows the average wait already recorded at the matched pickup ("Usual wait at X: 10 min (5 visits)", marked "early figure" below 3 visits, "No waits recorded at X yet", or "No wait history for this pickup yet" when no branch matches; several pickups are matched one by one). It uses `TrafficModel.waitSummary`, which shares its observation list with `TrafficModel.stops`, and is information only: it does not change the £/hr, because Just Eat's arrival times probably already include some dwell time and adding a full average could double count. Possible later step: per-branch excess over the global learned correction.
+

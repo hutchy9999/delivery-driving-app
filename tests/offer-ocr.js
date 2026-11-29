@@ -36,6 +36,17 @@ assert.equal(parse('Total pay £7.50\nBonus £1.50\nTotal distance 3.2 mi').fee,
  await page.click('#delivered');await page.locator('#take').waitFor();
  assert.equal(await page.evaluate(()=>store.deliveries.at(-1).etaPrediction.base),23,'the finished job keeps its prediction for future learning');
  await page.evaluate(()=>{store.deliveries=window.__keep;});
+ // Recorded waits at the pickup are shown under the verdict (information only: the £/hr is unchanged).
+ {const read=async()=>{await page.setInputFiles('#offer-screenshot',file);await page.getByText('Reading complete—',{exact:false}).waitFor();};
+  const withWaits=waits=>page.evaluate(waits=>{window.__places=store.places;store.places=waits===null?[]:[{id:'pw',name:'Example Burgers',postcode:'M11 1DA',waits:waits.map((mins,i)=>({orderId:'w'+i,at:'2026-10-2'+i+'T12:00:00Z',mins}))}];},waits);
+  await withWaits([10,20,30]);await read();const rate=await page.textContent('.offer-rate');
+  assert.match(await page.textContent('#offer-wait'),/Usual wait at Example Burgers: 20 min \(3 visits\)/);assert.doesNotMatch(await page.textContent('#offer-wait'),/early/);
+  await withWaits([12]);await read();assert.match(await page.textContent('#offer-wait'),/Usual wait at Example Burgers: 12 min \(1 visit · early figure\)/);assert.equal(await page.textContent('.offer-rate'),rate,'showing a wait does not change the £/hr');
+  await withWaits([]);await read();assert.match(await page.textContent('#offer-wait'),/No waits recorded at Example Burgers yet/);
+  await withWaits(null);await read();assert.match(await page.textContent('#offer-wait'),/No wait history for this pickup yet/);
+  await page.evaluate(()=>{OfferOCR.read=async()=>OfferOCR.parse('£4.88\n2.4 mi - 4 stops\n1 pickup: Example Burgers\nLime Square, M11 1DA\nArrive at 6:27 PM\n1 pickup: Other Place\n2 Road, M11 2AB\nArrive at 6:30 PM\n1 delivery: A\n3 Road, M18 8QB\nArrive at 6:41 PM');});
+  await read();assert.match(await page.textContent('#offer-wait'),/No wait history for these pickups yet/);
+  await page.evaluate(()=>{store.places=window.__places;});}
  await setup('wait');await page.setInputFiles('#offer-screenshot',file);await page.fill('[name=fee]','9');await page.evaluate(()=>resolveOCR());await page.getByText('Reading complete—',{exact:false}).waitFor();assert.equal(await page.inputValue('[name=fee]'),'9','manual edits win');
  await setup('wait');await page.setInputFiles('#offer-screenshot',file);await page.click('#cancel-screenshot');await page.evaluate(()=>resolveOCR());assert.ok((await page.textContent('#screenshot-status')).includes('Reading stopped'));
  await page.clock.install();await setup('wait');await page.setInputFiles('#offer-screenshot',file);await page.clock.fastForward(29000);assert.ok(!(await page.textContent('#screenshot-status')).includes('30-second limit'),'slow phones get well past ten seconds');await page.clock.fastForward(1000);assert.ok((await page.textContent('#screenshot-status')).includes('30-second limit'));await page.evaluate(()=>resolveOCR());assert.ok((await page.textContent('#screenshot-status')).includes('30-second limit'));
