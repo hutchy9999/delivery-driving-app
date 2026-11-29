@@ -4,7 +4,8 @@
   'use strict';
   const unique = values => [...new Set(values)];
   function parse(text) {
-    const lines = String(text).replace(/\r/g,'').split('\n').map(line=>line.trim()).filter(Boolean);
+    // Trim OCR noise: icon glyphs after addresses (copy button) and box-border pipes.
+    const lines = String(text).replace(/\r/g,'').split('\n').map(line=>line.replace(/^[\s|]+|[\s|]+$/g,'').replace(/(?:\s+[&@®©]+)+$/,'').trim()).filter(Boolean);
     const warnings = [];
     const amount = line => [...line.matchAll(/£\s*(\d+(?:[.,]\d{1,2})?)/g)].map(match=>Number(match[1].replace(',','.')));
     const distance = line => [...line.matchAll(/(\d+(?:[.,]\d+)?)\s*(?:miles?|mi)\b/gi)].map(match=>Number(match[1].replace(',','.')));
@@ -19,55 +20,109 @@
     const fee = choose(amount,/\btotal\b|\byou(?:'|’)ll earn\b|\bestimated earnings\b/i,'payments');
     const miles = choose(distance,/\btotal\b.*\b(?:distance|miles?|mi)\b|\btotal distance\b/i,'distances');
     let section = null, pickup = [], dropoffs = [], current = [];
+    // Wrapped lines are joined with commas, except where the wrap splits a postcode ("M12" / "6DA") or a house number ("2" / "Aines Street").
+    const join = parts => parts.reduce((out,part)=>!out?part:(/\b[A-Z]{1,2}\d[A-Z\d]?$/i.test(out)&&/^\d[A-Z]{2}\b/i.test(part))||/(?:^|[\s,])\d+[A-Za-z]?$|\s[-–]$/.test(out)?out+' '+part:out+', '+part,'');
+    // The copy icon after an address is sometimes read as a stray letter; digits/letters are sometimes swapped inside a postcode's last two letters.
+    const swaps = {'8':'B','5':'S','0':'O','1':'I','2':'Z','6':'G'};
+    const tidy = value => value.replace(/(\b[A-Z]{1,2}\d[A-Z\d]?\s?\d[A-Z]{2})[,\s]+[a-z]$/,'$1')
+      .replace(/\b([A-Z]{1,2}\d[A-Z\d]?\s\d)([A-Z0-9])([A-Z0-9])\b/g,(all,head,x,y)=>{const a=x in swaps?swaps[x]:x,b=y in swaps?swaps[y]:y;return /^[A-Z]{2}$/.test(a+b)?head+a+b:all;});
     const flush = () => {
-      const value = current.join(', ').replace(/,\s*,/g,',').trim();
+      const value = tidy(join(current).replace(/,\s*,/g,',').trim());
       if (value && section === 'pickup') pickup.push(value);
       if (value && section === 'dropoff') dropoffs.push(value);
       current = [];
     };
     for (const line of lines) {
+      // Just Eat's own layout: "1 pickup: Restaurant" / "2 pickups: Restaurant" / "1 delivery: Customer", then address lines, then "Arrive at …".
+      const stop = line.match(/(?:^|\s)\d+\s*(pick[ -]?ups?|deliver(?:y|ies))\s*[:;]\s*(.*)$/i);
+      if (stop) { flush();section=/^deliver/i.test(stop[1])?'dropoff':'pickup';if(section==='pickup'&&stop[2])current.push(stop[2]);continue; } // customer names are deliberately not kept
       const marker = line.match(/^(?:\d+[.)]?\s*)?(pick[ -]?up(?:\s+(?:address|location))?|collection(?:\s+(?:address|point))?|collect(?:\s+from)?|restaurant|drop[ -]?off(?:\s+(?:address|location))?|deliver(?:y)?\s+(?:to|address)|customer(?:\s+address)?)(?:\s*\d+)?\s*(?::|[-–])?\s*(.*)$/i);
       if (marker) { flush();section=/^(?:drop|deliver|customer)/i.test(marker[1])?'dropoff':'pickup';if(marker[2])current.push(marker[2]);continue; }
-      if (/^(?:accept|decline|confirm|offer expires|earnings|total|distance|estimated|[£\d]+\s*(?:miles?|mi|min|minutes)|directions|order details|delivery details)\b/i.test(line) || /^£/.test(line)) {flush();section=null;continue;}
+      if (/^(?:arrive at|accept|decline|confirm|offer expires|includes bonus|delivery code|age-restricted|earnings|total|distance|estimated|[£\d]+\s*(?:miles?|mi|min|minutes)|directions|order details|delivery details)\b/i.test(line) || /^£/.test(line)) {flush();section=null;continue;}
       if (section && current.length<5) current.push(line);
     }
     flush();
-    if (pickup.length !== 1) warnings.push('Pickup could not be identified uniquely. Check the address details.');
+    if (!pickup.length) warnings.push('Pickup could not be identified. Check the address details.');
     if (!dropoffs.length) warnings.push('No clearly labelled drop-off address found. Add it if shown.');
-    return {fee,miles,pickup:pickup.length===1?pickup[0]:'',dropoffs,warnings};
+    const hasPostcode = value => /\b[A-Z]{1,2}\d[A-Z\d]?\s?\d[A-Z]{2}\b/i.test(value);
+    pickup.forEach((value,index)=>{if(!hasPostcode(value))warnings.push('Check the postcode for pickup '+(index+1)+'.');});
+    dropoffs.forEach((value,index)=>{if(!hasPostcode(value))warnings.push('Check the postcode for drop-off '+(index+1)+'.');});
+    // Several pickups are kept, one per line; traffic then falls back to the mileage estimate.
+    // Just Eat's own arrival estimates, one per stop in order ("Arrive at 5:18 PM"), as minutes after midnight; plus any clock-like
+    // text (the phone's status-bar time) so the estimate can be anchored to when the screenshot was taken.
+    const arrivals=[];
+    for (const line of lines) {
+      const m=line.match(/arrive\s*at\s*(\d{1,2})\s*[:.]\s*(\d{2})\s*(?:([ap])\.?\s*m)?/i);
+      if (!m) continue;
+      let hour=+m[1];const minute=+m[2];
+      if (minute>59||hour>23) continue;
+      if (m[3]) { if (hour<1||hour>12) continue; hour=hour%12+(/p/i.test(m[3])?12:0); }
+      arrivals.push(hour*60+minute);
+    }
+    const clocks=lines.filter(line=>!/arrive/i.test(line)).map(line=>line.match(/^(\d{1,2}):(\d{2})\b/)).filter(m=>m&&+m[1]<24&&+m[2]<60).map(m=>+m[1]*60+ +m[2]);
+    return {fee,miles,pickup:pickup.join('\n'),dropoffs,arrivals,clocks,warnings};
   }
+  // Engine, core and English model ship with the app (vendor/tesseract), so nothing is downloaded from a CDN.
+  const base = () => new URL('vendor/tesseract/', document.baseURI).href.replace(/\/$/,'');
   let library;
   function loadLibrary() {
     if (root.Tesseract) return Promise.resolve(root.Tesseract);
     if (!library) library = new Promise((resolve,reject)=>{
-      const script=document.createElement('script');script.src='https://cdn.jsdelivr.net/npm/tesseract.js@7.0.0/dist/tesseract.min.js';script.crossOrigin='anonymous';
+      const script=document.createElement('script');script.src=base()+'/tesseract.min.js';
       script.onload=()=>root.Tesseract?resolve(root.Tesseract):reject(new Error('OCR software unavailable'));
-      script.onerror=()=>reject(new Error('Could not download OCR software'));document.head.appendChild(script);
+      script.onerror=()=>reject(new Error('Could not load OCR software'));document.head.appendChild(script);
     }).catch(error=>{library=null;throw error;});
     return library;
   }
+  // The reader (engine, 3 MB model) is prepared in the background when the Offer screen opens and kept for a couple of
+  // minutes, so choosing a screenshot only pays for the read itself. It is discarded if a read is stopped part-way.
+  let workerPromise=null,idleTimer=null,progress=()=>{};
+  function dropWorker() {
+    clearTimeout(idleTimer);const pending=workerPromise;workerPromise=null;
+    pending?.then(worker=>worker.terminate()).catch(()=>{});
+  }
+  function prepare() {
+    if (!workerPromise) {
+      const created=loadLibrary().then(engine=>engine.createWorker('eng',1,{workerPath:base()+'/worker.min.js',corePath:base(),langPath:base()+'/lang',
+        logger:message=>{if(message.status==='recognizing text')progress('Reading screenshot… '+Math.round(message.progress*100)+'%');}})).then(async worker=>{
+        // Sparse-text mode finds text scattered over an app screen (map, big fee, address lists) better than document layout analysis.
+        await worker.setParameters({tessedit_pageseg_mode:'11'});return worker;});
+      workerPromise=created;created.catch(()=>{if(workerPromise===created)workerPromise=null;});
+    }
+    clearTimeout(idleTimer);idleTimer=setTimeout(dropWorker,150000);
+    return workerPromise;
+  }
   async function read(file,{signal,onProgress=()=>{}}={}) {
     if (!/^image\/(?:png|jpeg|webp|bmp)$/.test(file.type) || file.size>15*1024*1024) throw new Error('Choose a PNG, JPG or WebP screenshot under 15 MB.');
-    let worker=null,bitmap=null,canvas=null;
-    const abort=()=>{if(worker)worker.terminate().catch(()=>{});};
+    let bitmap=null,canvas=null,stopped=false;
+    const abort=()=>{stopped=true;dropWorker();};
     signal?.addEventListener('abort',abort,{once:true});
     const check=()=>{if(signal?.aborted)throw new DOMException('Reading stopped','AbortError');};
     try {
-      check();onProgress('Loading local reader… first use downloads the OCR software.');
-      const engine=await loadLibrary();check();
-      worker=await engine.createWorker('eng',1,{workerPath:'https://cdn.jsdelivr.net/npm/tesseract.js@7.0.0/dist/worker.min.js',corePath:'https://cdn.jsdelivr.net/npm/tesseract.js-core@7.0.0',langPath:'https://cdn.jsdelivr.net/npm/@tesseract.js-data/eng@1.0.0/4.0.0_best_int',logger:message=>{if(message.status==='recognizing text')onProgress('Reading screenshot… '+Math.round(message.progress*100)+'%');}});check();
+      check();onProgress('Loading reader…');progress=onProgress;
+      const ready=prepare();
       bitmap=await createImageBitmap(file);check();
-      const scale=Math.min(1,1600/bitmap.width,3500/bitmap.height);
+      // 720px wide reads the large Just Eat text (including arrival times) accurately and much faster than full resolution on a phone.
+      const scale=Math.min(1,720/bitmap.width,3500/bitmap.height);
       canvas=document.createElement('canvas');canvas.width=Math.round(bitmap.width*scale);canvas.height=Math.round(bitmap.height*scale);
-      const context=canvas.getContext('2d');context.fillStyle='#fff';context.fillRect(0,0,canvas.width,canvas.height);context.drawImage(bitmap,0,0,canvas.width,canvas.height);
+      const context=canvas.getContext('2d',{willReadFrequently:true});context.fillStyle='#fff';context.fillRect(0,0,canvas.width,canvas.height);context.drawImage(bitmap,0,0,canvas.width,canvas.height);
+      // Greyscale, and invert light-on-dark screens (Just Eat's dark theme) so the dark-text model reads them.
+      const pixels=context.getImageData(0,0,canvas.width,canvas.height),data=pixels.data;let total=0;
+      for(let i=0;i<data.length;i+=4){const grey=.299*data[i]+.587*data[i+1]+.114*data[i+2];data[i]=data[i+1]=data[i+2]=grey;total+=grey;}
+      if(total/(data.length/4)<128)for(let i=0;i<data.length;i+=4){data[i]=data[i+1]=data[i+2]=255-data[i];}
+      context.putImageData(pixels,0,0);
+      const worker=await ready;check();onProgress('Reading screenshot…');
       const result=await worker.recognize(canvas);check();
       const details=parse(result.data.text);
       if(result.data.confidence<60)details.warnings.unshift('Text quality was low. Check all extracted details carefully.');
       return details;
+    } catch (error) {
+      if (!stopped && !(error instanceof DOMException)) dropWorker(); // a failed engine is rebuilt next time
+      throw error;
     } finally {
       signal?.removeEventListener('abort',abort);bitmap?.close();if(canvas){canvas.width=0;canvas.height=0;}
-      if(worker)await worker.terminate().catch(()=>{});
+      progress=()=>{};
     }
   }
-  const api={parse,read};if(typeof module!=='undefined')module.exports=api;else root.OfferOCR=api;
+  const api={parse,read,prepare};if(typeof module!=='undefined')module.exports=api;else root.OfferOCR=api;
 })(typeof window==='undefined'?globalThis:window);

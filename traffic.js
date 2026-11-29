@@ -49,7 +49,8 @@
       cancel();const c=TrafficSettings.config();if(!c.enabled||!c.key)return;
       if(navigator.onLine===false)return emit({status:'fallback',message:'Offline. Using the mileage estimate.',result:null});
       const controller=new AbortController(),session=active={controller,key:c.key,started:Date.now(),running:false,timer:null};
-      session.timer=setTimeout(()=>{if(active===session)cancel('Traffic estimate reached the 10-second limit. Using the mileage estimate.');},10000);
+      // Screenshot reading can take a while on a phone, so the overall cap is generous; the 10-second routing deadline starts once addresses arrive.
+      session.timer=setTimeout(()=>{if(active===session)cancel('Traffic estimate timed out waiting for the screenshot. Using the mileage estimate.');},40000);
       session.fix=gps(controller.signal);session.sdk=library(c.key);
       // GPS/SDK start alongside OCR, with handlers even before addresses arrive.
       session.fix.catch(error=>{if(active===session)cancel(error.message);});session.sdk.catch(error=>{if(active===session)cancel(error.message);});
@@ -57,9 +58,12 @@
     }
     async function addresses(details,stopInfo){
       const session=active;if(!session||session.running)return;
+      if(String(details?.pickup||'').split('\n').filter(line=>line.trim()).length>1)return cancel('Traffic estimates cover one pickup. Using the mileage estimate for this multi-pickup offer.');
       const pickup=TrafficModel.postcode(details?.pickup),drops=(details?.dropoffs||[]).map(TrafficModel.postcode);
       if(!pickup||!drops.length||drops.some(pc=>!pc)||drops.length>5)return cancel('Traffic needs a full pickup postcode and 1–5 drop-off postcodes. Using the mileage estimate.');
-      session.running=true;emit({status:'routing',message:'Calculating traffic-aware driving time…',result:null});
+      session.running=true;clearTimeout(session.timer);
+      session.timer=setTimeout(()=>{if(active===session)cancel('Traffic estimate reached the 10-second limit. Using the mileage estimate.');},10000);
+      emit({status:'routing',message:'Calculating traffic-aware driving time…',result:null});
       const permitted=()=>{if(active!==session||session.controller.signal.aborted)return false;const c=TrafficSettings.config();if(!c.enabled||c.key!==session.key){cancel('Traffic disabled or key changed. Using the mileage estimate.');return false;}return true;};
       try{
         const [origin,{Route}]=await Promise.all([session.fix,session.sdk]);
