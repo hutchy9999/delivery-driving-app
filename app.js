@@ -125,7 +125,6 @@ function toast(msg) {
 const PIN_ICON = '<svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>';
 
 const LONG_SHIFT_HOURS = 12;
-const BACKUP_EVERY_DAYS = 14;
 
 const hoursSince = (iso) => (Date.now() - new Date(iso)) / 3600000;
 
@@ -243,23 +242,6 @@ function longShiftNote(active) {
   return h >= LONG_SHIFT_HOURS
     ? `<p class="warn-note">⚠️ This shift has been running for ${duration(h)}. If you forgot to end it, change the <b>Finished</b> time when you end it.</p>`
     : '';
-}
-
-// Nudge to back up once there's something worth losing and it's been a while.
-function backupNote() {
-  const last = store.lastBackup;
-  const days = last ? hoursSince(last) / 24 : Infinity;
-  if (store.shifts.length < 3 || days < BACKUP_EVERY_DAYS) return '';
-  return `
-    <div class="card notice">
-      <b>Back up your shifts.</b> ${last ? `Last backup was ${Math.floor(days)} days ago.` : "You haven't backed up yet."} If this phone breaks or Chrome's data is cleared, they're gone.
-      <button class="btn" id="backup-now">Download backup now</button>
-    </div>`;
-}
-
-function bindBackupNote() {
-  const b = $('#backup-now');
-  if (b) b.onclick = async () => { await exportBackup(); render(); };
 }
 
 function profitClass(n) {
@@ -763,10 +745,8 @@ function renderHome(view) {
       </label>
     </div>
     ${settingsNote}
-    ${shifts.length ? `<details class="card saved-summaries"><summary>Saved shift summaries</summary>${summaryCard('Today · all platforms', todays)}${summaryCard('This week · all platforms', weeks)}</details>` : ''}
-    ${backupNote()}`;
+    ${shifts.length ? `<details class="card saved-summaries"><summary>Saved shift summaries</summary>${summaryCard('Today · all platforms', todays)}${summaryCard('This week · all platforms', weeks)}</details>` : ''}`;
 
-  bindBackupNote();
   $('#start').onclick = () => {
     store.active = { id: newId(), start: new Date().toISOString(), startOdo: $('#odo').value.trim() };
     toast('Shift started. Drive safe!');

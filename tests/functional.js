@@ -407,9 +407,10 @@ const ok = (cond, msg) => { if (cond) pass++; else { fail++; console.log('FAIL:'
   // Backup reminder
   await p.evaluate(() => { localStorage.removeItem('sp.lastBackup'); const sh = JSON.parse(localStorage['sp.shifts']); while (sh.length < 3) sh.push({ ...sh[0], id: 'x' + sh.length }); localStorage['sp.shifts'] = JSON.stringify(sh); });
   await tap('[data-tab=home]');
-  ok(await p.isVisible('#backup-now'), 'backup reminder shows when never backed up');
-  const [bk2] = await Promise.all([p.waitForEvent('download'), tap('#backup-now')]);
-  ok(bk2.suggestedFilename().endsWith('.json') && !!(await ls('sp.lastBackup')) && !(await p.$('#backup-now')), 'backup from reminder saves and hides it');
+  ok(!(await p.isVisible('#backup-now')) && !(await p.textContent('main')).includes('Back up your shifts'), 'no backup reminder banner on the Shift page, even when never backed up');
+  await tap('#gear');
+  const [bk2] = await Promise.all([p.waitForEvent('download'), tap('#backup')]);
+  ok(bk2.suggestedFilename().endsWith('.json') && !!(await ls('sp.lastBackup')), 'backup from Settings saves');
   await tap('#gear');
   ok((await p.textContent('main')).includes('Last backup:') && !(await p.textContent('main')).includes('Last backup: never'), 'settings shows last backup date');
   await tap('[data-tab=home]');
