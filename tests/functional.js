@@ -22,14 +22,10 @@ const ok = (cond, msg) => { if (cond) pass++; else { fail++; console.log('FAIL:'
   const ls = (k) => p.evaluate(k => JSON.parse(localStorage[k] || 'null'), k);
 
   await p.goto(URL);
-  // 0. chart shows from the start, empty
-  ok(await p.isVisible('#chart'), 'compact chart placeholder visible with no data');
-  ok(await p.getAttribute('[data-chart-range="today"]', 'aria-pressed') === 'true', 'Today is default');
-  await tap('[data-chart-range="fortnight"]');
-  ok((await p.textContent('#chart')).includes('No shifts in the last 2 weeks'), 'empty chart message');
-  ok(await p.locator('#chart svg').count() === 1, 'empty graph axes remain visible before recording work');
-  ok(await p.locator('#chart-previous').count() === 0, 'no disabled point controls in empty state');
-  ok(await p.locator('#chart .dot').count() === 0, 'no points when empty');
+  // 0. no graph; net earnings shows from the start
+  ok(await p.locator('#chart').count() === 0, 'the Shift page has no graph');
+  ok(await p.isVisible('#net-today'), 'net earnings card visible with no data');
+  ok(await p.locator('a.btn.link[href="#areas"], a.btn.link[href="#add"]').count() === 0, 'no text links under the Shift page');
   // 1. first-run banner
   ok(await p.isVisible('.notice'), 'first-run banner visible');
   await tap('.notice'); ok(await hash() === '#settings', 'banner opens settings');
@@ -129,17 +125,10 @@ const ok = (cond, msg) => { if (cond) pass++; else { fail++; console.log('FAIL:'
   ok((await p.textContent('main')).includes('Today') && !(await p.textContent('main')).includes('No shifts yet'), 'today summary populated');
   ok((await p.getAttribute('#odo', 'placeholder')) === 'Last: 48240', 'last odometer hint');
   ok(await p.evaluate(() => scrollY) === 0, 'new screen opens at the top');
-  ok(await p.locator('#chart .dot').count() === 1, 'chart plots today');
-  const stats = (await p.textContent('#chart .row3')).replace(/\s+/g, ' ');
-  ok(stats.includes('£66.45') && stats.includes('days worked') && stats.includes('5h 00m'), 'chart summary: ' + stats);
-  const cb = await p.locator('#chart svg').boundingBox();
-  await p.mouse.click(cb.x + cb.width - 4, cb.y + cb.height / 2);
-  ok((await p.textContent('#chart-info')).includes('£66.45') && (await p.textContent('#chart-info')).includes('profit'), 'tapping today shows its profit: ' + await p.textContent('#chart-info'));
-  await p.mouse.click(cb.x + cb.width * 0.2, cb.y + cb.height / 2);
-  ok((await p.textContent('#chart-info')).includes('No shift'), 'tapping an empty day says no shift');
+  ok((await p.textContent('#net-today .net-total')).includes('£66.45'), 'net earnings today: ' + await p.textContent('#net-today .net-total'));
 
   // 9. add a past shift (miles typed, no odometer), different week
-  await tap('a.btn.link[href="#add"]'); ok(await hash() === '#add', 'add link from home');
+  await tap('.tab[data-tab="history"]'); await tap('text=+ Add a past shift'); ok(await hash() === '#add', 'add a past shift from History');
   await p.fill('[name=earnings]', '40'); await p.fill('[name=miles]', '12.5');
   await p.fill('[name=start]', '2026-10-01T18:00'); await p.fill('[name=end]', '2026-10-01T21:00');
   await submit(); ok((await hash()).startsWith('#shift/'), 'past shift saved');

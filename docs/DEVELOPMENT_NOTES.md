@@ -332,3 +332,7 @@ James wanted a verdict within ~5 s of uploading a screenshot, so Google traffic 
 - Postcode tidy-ups: a stray letter after a postcode (copy icon) is removed, and digit/letter lookalikes in a postcode's final two letters (8→B, 5→S, 0→O, 1→I, 2→Z, 6→G) are repaired when that yields letters.
 - Known limits: Just Eat's ETAs probably include some of their own dwell assumptions but not real kitchen delays; an offer whose fee is hidden (e.g. by a notification) shows no rate until the fee is typed.
 
+
+## Simpler Shift page (Nov 2026)
+
+At James's request the Shift (home) page no longer shows the profit graph, the "Explore earnings map" link or the "Add a past shift" link; Net earnings today is the first card. Areas is a tab and History still has "+ Add a past shift". The Net earnings card refreshes itself every 15 s during a shift (`refreshNet`) because it used to refresh through the graph. The chart code (`chartCard`, `profitChartModel`) is left in `app.js` unused by this page in case the graph returns. Tests `charts.js`, `functional.js`, `usability.js` and `mobile.js` were updated to match.
