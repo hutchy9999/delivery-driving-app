@@ -92,7 +92,8 @@
     clearTimeout(idleTimer);idleTimer=setTimeout(dropWorker,150000);
     return workerPromise;
   }
-  async function read(file,{signal,onProgress=()=>{}}={}) {
+  // The raw text of any screenshot (offers and shift summaries share the same on-phone reader).
+  async function recognize(file,{signal,onProgress=()=>{}}={}) {
     if (!/^image\/(?:png|jpeg|webp|bmp)$/.test(file.type) || file.size>15*1024*1024) throw new Error('Choose a PNG, JPG or WebP screenshot under 15 MB.');
     let bitmap=null,canvas=null,stopped=false;
     const abort=()=>{stopped=true;dropWorker();};
@@ -113,9 +114,7 @@
       context.putImageData(pixels,0,0);
       const worker=await ready;check();onProgress('Reading screenshot…',{stage:'read',percent:0});
       const result=await worker.recognize(canvas);check();
-      const details=parse(result.data.text);
-      if(result.data.confidence<60)details.warnings.unshift('Text quality was low. Check all extracted details carefully.');
-      return details;
+      return {text:result.data.text,confidence:result.data.confidence};
     } catch (error) {
       if (!stopped && !(error instanceof DOMException)) dropWorker(); // a failed engine is rebuilt next time
       throw error;
@@ -124,5 +123,11 @@
       progress=()=>{};
     }
   }
-  const api={parse,read,prepare};if(typeof module!=='undefined')module.exports=api;else root.OfferOCR=api;
+  async function read(file,options) {
+    const {text,confidence}=await recognize(file,options);
+    const details=parse(text);
+    if(confidence<60)details.warnings.unshift('Text quality was low. Check all extracted details carefully.');
+    return details;
+  }
+  const api={parse,read,recognize,prepare};if(typeof module!=='undefined')module.exports=api;else root.OfferOCR=api;
 })(typeof window==='undefined'?globalThis:window);

@@ -69,6 +69,12 @@ public final class ShiftTrackerPlugin extends Plugin {
         }catch(Exception e){call.reject("Could not attach the pickup target to this shift");}
     }
     @PluginMethod public void events(PluginCall call){try{JSObject out=new JSObject();out.put("events",store().events());call.resolve(out);}catch(Exception e){call.reject("Could not read collection events");}}
+    @PluginMethod public void points(PluginCall call){
+        try{
+            long from=(long)call.getDouble("from",0.0).doubleValue(),to=(long)call.getDouble("to",(double)System.currentTimeMillis()).doubleValue();
+            JSObject out=new JSObject();out.put("points",store().pointsBetween(from,to,40000));call.resolve(out);
+        }catch(Exception e){call.reject("Could not read the GPS trace");}
+    }
     @PluginMethod public void acknowledge(PluginCall call){store().acknowledge(call.getArray("ids",new JSArray()));call.resolve();}
     @PluginMethod public void restoreTracking(PluginCall call){
         try{ShiftLocationService.running=false;getContext().stopService(new Intent(getContext(),ShiftLocationService.class));store().restore(call.getObject("data",new JSObject()));call.resolve();}catch(Exception e){call.reject("Native tracking backup was invalid. Native history was not replaced.");}

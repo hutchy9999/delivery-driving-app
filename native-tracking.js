@@ -91,7 +91,12 @@
   }
   const exportFile=async(filename,text,type,includeTracking=false,includeDiagnostics=false)=>{try{return (await plugin.exportFile({filename,text,type,includeTracking,includeDiagnostics})).saved===true;}catch(error){root.Diagnostics?.record('file_save_error',{error:error.name||'Error'});toast(error.message||'Could not save the file');return false;}};
   function endShift(){lastJob='';offerTarget=null;failedShift='';return plugin.stop().catch(()=>{notice='Could not stop GPS. Use Pause tracking in the Android notification.';});}
-  root.NativeTracking={isNative:true,sync,offer,restore,exportFile,endShift};
+  // The stored GPS trace for a time window, used after a shift to see which offers were really driven.
+  async function points(from,to){
+    try{const {points:rows=[]}=await plugin.points({from,to});return rows.map(r=>({at:r[0],lat:r[1],lng:r[2],accuracy:r[3],speed:r[4]}));}
+    catch(error){root.Diagnostics?.record('trace_read_error',{error:error.name||'Error'});return [];}
+  }
+  root.NativeTracking={isNative:true,sync,offer,restore,exportFile,endShift,points};
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync();});
   setInterval(sync,5000);
 })(window);

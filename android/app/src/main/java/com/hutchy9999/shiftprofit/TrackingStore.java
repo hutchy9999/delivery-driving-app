@@ -40,6 +40,14 @@ public final class TrackingStore extends SQLiteOpenHelper {
     public synchronized JSONArray events()throws Exception{
         JSONArray out=new JSONArray();try(Cursor c=getReadableDatabase().rawQuery("SELECT payload FROM events WHERE acknowledged=0 ORDER BY rowid LIMIT 100",null)){while(c.moveToNext())out.put(new JSONObject(c.getString(0)));}return out;
     }
+    /** Stored fixes in a time window, oldest first, as [at,lat,lng,accuracy,speed] rows (capped), for matching jobs to the trace afterwards. */
+    public synchronized JSONArray pointsBetween(long from,long to,int limit)throws Exception{
+        JSONArray out=new JSONArray();
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT at,lat,lng,accuracy,speed FROM points WHERE at>=? AND at<=? ORDER BY at LIMIT ?",new String[]{Long.toString(from),Long.toString(to),Integer.toString(limit)})){
+            while(c.moveToNext()){JSONArray row=new JSONArray();row.put(c.getLong(0));row.put(c.getDouble(1));row.put(c.getDouble(2));row.put(c.getDouble(3));row.put(c.getDouble(4));out.put(row);}
+        }
+        return out;
+    }
     public synchronized void acknowledge(JSONArray ids){for(int i=0;i<ids.length();i++){ContentValues v=new ContentValues();v.put("acknowledged",1);getWritableDatabase().update("events",v,"id=?",new String[]{ids.optString(i)});}}
     public synchronized JSONObject summary()throws Exception{
         String shift=text("shift","");JSONObject out=new JSONObject();out.put("shiftId",shift);out.put("paused",text("paused","false").equals("true"));out.put("reason",text("reason",""));out.put("lastFix",Long.parseLong(text("lastFix","0")));

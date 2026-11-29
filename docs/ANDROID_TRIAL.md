@@ -62,3 +62,4 @@ The APK bundles its own copy of the web app, so merging web changes does **not**
 - Move your records over: in the **real** app, Settings -> Your data -> back up to a file; in **Shift Profit (new)**, Settings -> Your data -> Restore from backup file. The Google key must be re-entered (it is excluded from backups). Keep using one app as the main record keeper.
 - This environment cannot run the Android SDK build itself (the SDK host is blocked), so the build is validated only by the workflow run.
 
+- Automatic workflow (default in the APK): no Confirm / Finish job taps. At shift end the Just Eat summary screenshots are matched to the offers you checked using the GPS trace, which the app reads back from the native database with the `points` plugin method after the shift. See docs/DEVELOPMENT_NOTES.md.

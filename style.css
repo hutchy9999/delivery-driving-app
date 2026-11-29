@@ -566,3 +566,19 @@ li.failed .step-dot::after { content: "!"; }
 .offer-how { margin: 10px 0 0; }
 .offer-how summary { display: flex; align-items: center; min-height: 48px; color: var(--muted); cursor: pointer; }
 .offer-how p { margin: 4px 0 8px; }
+
+/* ---- End of shift: Just Eat summary import ---- */
+input.sr-file { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.summary-import { margin: 0 0 14px; padding: 14px; border: 2px dashed var(--accent); border-radius: 14px; background: var(--card); }
+.summary-import[data-state="working"] { border-style: solid; }
+.summary-import[data-state="done"] { border-style: solid; border-color: var(--pos); }
+.summary-import[data-state="error"] { border-style: solid; border-color: var(--neg); }
+.summary-import h3 { margin: 0 0 4px; font-size: 18px; }
+.summary-import .upload-btn { margin-top: 10px; }
+.summary-import .upload-status { margin: 8px 0 0; }
+.summary-import[data-state="error"] .upload-status { color: var(--neg); font-weight: 600; }
+.summary-result p { margin: 6px 0; }
+.auto-shift .big { margin: 6px 0; }
+.auto-shift h2 { margin: 0; }
+.auto-shift p { margin: 4px 0 0; }
+.chips.workflow { grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); }

@@ -2,7 +2,7 @@
 
 // ---------- Storage ----------
 
-const KEYS = { settings: 'sp.settings', shifts: 'sp.shifts', deliveries: 'sp.deliveries', active: 'sp.active', places: 'sp.places', order: 'sp.order', area: 'sp.area', lastBackup: 'sp.lastBackup', platforms: 'sp.platforms', platform: 'sp.platform' };
+const KEYS = { settings: 'sp.settings', shifts: 'sp.shifts', deliveries: 'sp.deliveries', active: 'sp.active', places: 'sp.places', order: 'sp.order', area: 'sp.area', lastBackup: 'sp.lastBackup', platforms: 'sp.platforms', platform: 'sp.platform', offers: 'sp.offers' };
 
 const DEFAULT_PLATFORMS = [{ id: 'just-eat', name: 'Just Eat' }, { id: 'deliveroo', name: 'Deliveroo' }];
 
@@ -51,6 +51,8 @@ const store = {
   set shifts(v) { save(KEYS.shifts, v); },
   get deliveries() { return load(KEYS.deliveries, []); },
   set deliveries(v) { save(KEYS.deliveries, v); },
+  get offers() { return load(KEYS.offers, []); },
+  set offers(v) { save(KEYS.offers, v); },
   get active() { return load(KEYS.active, null); },
   set active(v) { save(KEYS.active, v); },
   get places() { return load(KEYS.places, []); },
@@ -130,7 +132,10 @@ const hoursSince = (iso) => (Date.now() - new Date(iso)) / 3600000;
 // One foreground-only, bounded capture. This is a completion point, not a route.
 let deliveryCapture = null;
 const captureEnabled = () => load('sp.captureDeliveryLocation', true) === true;
-const workflowMode = () => load('sp.workflowMode', 'simple') === 'detailed' ? 'detailed' : 'simple';
+// 'auto': no Confirm / Finish job taps; jobs are built at the end of the shift from the Just Eat summary and the GPS trace.
+// It is the default in the Android app; the browser version keeps Simple as its default.
+const defaultWorkflow = () => window.Capacitor?.isNativePlatform?.() ? 'auto' : 'simple';
+const workflowMode = () => { const value = load('sp.workflowMode', defaultWorkflow()); return ['simple', 'detailed', 'auto'].includes(value) ? value : defaultWorkflow(); };
 function stopDeliveryCapture() {
   if (!deliveryCapture) return;
   clearTimeout(deliveryCapture.timeout);
@@ -629,6 +634,16 @@ function netEarningsCard() {
   </section>`;
 }
 
+// Automatic workflow: there is no live earnings figure during the shift (jobs are built at the end), so show what is happening instead.
+function autoShiftCard() {
+  const id = store.active?.id, checked = store.offers.filter((o) => id && o.shiftId === id).length;
+  return `<section class="card auto-shift" id="auto-shift">
+    <h2>Shift in progress</h2>
+    <div class="big" id="offers-checked">${checked} offer${checked === 1 ? '' : 's'} checked</div>
+    <p class="muted small">Upload each offer on the Order tab. When you end the shift, upload your Just Eat summary and your jobs, pay and waits are worked out for you.</p>
+  </section>`;
+}
+
 function hasUnfinishedOrder() {
   const order = store.order;
   return order.step !== 'offer' || !!order.acceptedAt;
@@ -680,7 +695,7 @@ function renderHome(view) {
 
   if (active) {
     view.innerHTML = `
-      ${netEarningsCard()}
+      ${workflowMode() === 'auto' ? autoShiftCard() : netEarningsCard()}
       <div class="card active-shift compact-active">
         <div class="active-heading"><div><b>On shift · <span id="clock">${duration((Date.now() - new Date(active.start)) / 3600000)}</span></b><small>Started ${timeLabel(active.start)} · all platforms</small></div><button class="btn danger-outline" id="end">End shift</button>
         </div>
@@ -736,6 +751,109 @@ function renderHome(view) {
 
 // ---------- Shift form (end shift / add past shift / edit) ----------
 
+// ---------- End of shift: Just Eat summary import ----------
+
+const SUMMARY_MAX = 5;
+
+// For each offer read during the shift: did the GPS trace stop at its pickup (and drop-offs) afterwards? Android only.
+async function gatherEvidence(offers, fromMs, toMs) {
+  if (!window.NativeTracking?.points) return {};
+  const points = await window.NativeTracking.points(fromMs, toMs);
+  if (points.length < 10) return {};
+  const postcodes = new Set();
+  const parsed = offers.map((o) => {
+    const pickups = String(o.pickup || '').split('\n').map((t) => t.trim()).filter(Boolean).map((t) => {
+      const place = TrafficModel.matchPlace(t, store.places), known = place && (EarningsAreas.point(place.loc) || EarningsAreas.point(place.spot)), pc = TrafficModel.postcode(t);
+      if (!known && pc) postcodes.add(pc);
+      return { place, known, pc };
+    });
+    const drops = (o.dropoffs || []).map((t) => TrafficModel.postcode(t)).filter(Boolean);
+    drops.forEach((pc) => postcodes.add(pc));
+    return { o, pickups, drops };
+  });
+  const centres = await postcodeCentresBulk([...postcodes]);
+  const out = {};
+  for (const { o, pickups, drops } of parsed) {
+    const at = +new Date(o.at);
+    const pk = pickups.map((p) => p.known ? { lat: p.known.lat, lng: p.known.lng, precise: !p.place?.postcodeOnly } : centres[p.pc] ? { ...centres[p.pc], precise: false } : null).filter(Boolean);
+    if (!pk.length || !Number.isFinite(at)) continue;
+    const a = TrackModel.analyse({ points, pickups: pk, drops: drops.map((pc) => centres[pc]).filter(Boolean), from: at, to: Math.min(toMs, at + 90 * 60000) });
+    out[o.id] = { pickupVisit: a.pickupVisit, dropVisit: a.dropVisit, pickupStop: a.pickupStop, dropStop: a.dropStop };
+  }
+  return out;
+}
+
+// Wires up the summary upload on the End shift screen and returns { apply } to save the matched jobs with the shift.
+function setupSummaryImport(shift, read, f) {
+  const card = $('#summary-import'), input = $('#summary-files'), bar = $('#summary-bar'), fill = $('#summary-bar-fill'), status = $('#summary-status'), result = $('#summary-result'), button = $('#summary-btn');
+  let imported = null, autoEarnings = false, run = 0;
+  const setState = (state) => { card.dataset.state = state; bar.hidden = state !== 'working'; button.textContent = state === 'idle' ? 'Upload summary screenshots' : state === 'working' ? 'Choose different screenshots' : 'Upload again (select all together)'; };
+  const setBar = (fraction) => { const pct = Math.round(Math.min(1, fraction) * 100); bar.setAttribute('aria-valuenow', String(pct)); fill.style.width = Math.max(3, pct) + '%'; };
+  const sameDay = (summaryDay, startIso) => { const d = new Date(startIso); return !summaryDay || (d.getDate() === summaryDay.dayOfMonth && d.toLocaleString('en-GB', { month: 'short' }).toLowerCase().slice(0, 3) === summaryDay.month); };
+  input.onchange = async () => {
+    const chosen = [...input.files].slice(0, SUMMARY_MAX), mine = ++run;
+    if (!chosen.length) return;
+    if (!window.OfferOCR?.recognize) { status.textContent = 'The screenshot reader is unavailable. Refresh the app, then try again.'; setState('error'); return; }
+    imported = null; result.hidden = true; setState('working'); setBar(0);
+    const parts = [];
+    try {
+      for (let i = 0; i < chosen.length; i++) {
+        const label = `Reading screenshot ${i + 1} of ${chosen.length}…`;
+        status.textContent = label;
+        const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 30000);
+        try {
+          const { text } = await OfferOCR.recognize(chosen[i], { signal: controller.signal, onProgress: (message, info) => {
+            if (mine !== run || !card.isConnected) return;
+            const pct = info?.stage === 'read' ? info.percent || 0 : 0;
+            setBar((i + pct / 100) / chosen.length); status.textContent = label + (info?.stage === 'read' ? ' ' + pct + '%' : '');
+          } });
+          parts.push(SummaryModel.parse(text));
+        } finally { clearTimeout(timer); }
+        if (mine !== run || !card.isConnected) return;
+      }
+      setBar(1); status.textContent = 'Matching your jobs…';
+      const summary = SummaryModel.merge(parts), s = read();
+      const startMs = +new Date(s.start), endMs = +new Date(s.end || Date.now());
+      const offers = store.offers.filter((o) => o.shiftId === shift.id || (+new Date(o.at) >= startMs - 10 * 60000 && +new Date(o.at) <= endMs));
+      const evidence = await gatherEvidence(offers, startMs, endMs);
+      if (mine !== run || !card.isConnected) return;
+      const platform = store.platforms.find((p) => p.id === 'just-eat') || { id: 'just-eat', name: 'Just Eat' };
+      const plan = ImportModel.plan({ runs: summary.runs, offers, evidence, shift: { id: shift.id, start: s.start, end: s.end || new Date().toISOString() },
+        existing: store.deliveries.flatMap((d) => d.summaryIds || []), places: store.places, platform, settings: store.settings, newId, matchPlace: TrafficModel.matchPlace });
+      imported = { summary, plan };
+      const c = plan.counts, lines = [];
+      if (summary.total === null) lines.push(`${summary.orders} order${summary.orders === 1 ? '' : 's'} read · ${money(summary.sum / 100)}. No total found: include the screenshot with “Total Earnings” at the top.`);
+      else if (summary.missing === 0) lines.push(`✓ ${c.runs + plan.skipped} run${c.runs + plan.skipped === 1 ? '' : 's'} · ${money(summary.sum / 100)} · matches Just Eat’s total`);
+      else if (summary.missing > 0) lines.push(`⚠ ${money(summary.missing / 100)} of the ${money(summary.total / 100)} total isn’t in these screenshots yet. Upload more (up to ${SUMMARY_MAX}, select them together).`);
+      else lines.push(`⚠ These runs add up to ${money(-summary.missing / 100)} more than the stated total. Check they are all from the same day.`);
+      if (!sameDay(summary.day, s.start)) lines.push(`⚠ This summary is for ${summary.day.text}, but this shift started on a different day.`);
+      lines.push(`${c.matched} matched to offers you checked · ${c.unmatched} with pay only (no offer screenshot) · ${c.declined} offer${c.declined === 1 ? '' : 's'} not taken` + (c.uncertain ? ` · ${c.uncertain} pairing${c.uncertain === 1 ? '' : 's'} uncertain` : ''));
+      if (c.gps) lines.push(`GPS confirmed the finish time of ${c.gps} job${c.gps === 1 ? '' : 's'}`);
+      if (plan.skipped) lines.push(`${plan.skipped} already imported or not delivered`);
+      result.innerHTML = lines.map((l) => `<p>${esc(l)}</p>`).join(''); result.hidden = false;
+      if (summary.total !== null) {
+        if (f.earnings.value.trim() === '' || autoEarnings) { f.earnings.value = (summary.total / 100).toFixed(2); autoEarnings = true; f.earnings.dispatchEvent(new Event('input', { bubbles: true })); }
+        else result.insertAdjacentHTML('beforeend', `<p>Just Eat total ${money(summary.total / 100)} (the total you typed was kept)</p>`);
+      }
+      status.textContent = `Summary read — ${summary.orders} order${summary.orders === 1 ? '' : 's'}`; setState('done');
+    } catch (error) {
+      if (mine !== run || !card.isConnected) return;
+      status.textContent = error?.name === 'AbortError' ? 'Reading took too long. Try fewer screenshots.' : 'Could not read these screenshots. Try again, or finish the shift without the summary.'; setState('error');
+    } finally { input.value = ''; }
+  };
+  setState('idle');
+  return { apply() {
+    if (!imported) return 0;
+    const { plan } = imported;
+    if (plan.newPlaces.length) store.places = [...store.places, ...plan.newPlaces];
+    for (const w of plan.waits) { const p = getPlace(w.placeId); if (p) updatePlace(w.placeId, { waits: [...(p.waits || []), w.wait] }); }
+    store.deliveries = [...store.deliveries, ...plan.records];
+    const outcomes = plan.outcomes;
+    store.offers = store.offers.map((o) => outcomes[o.id] ? { ...o, outcome: outcomes[o.id] } : o);
+    return plan.records.length;
+  } };
+}
+
 function renderShiftForm(view, mode, id) {
   let shift;
   if (mode === 'end') {
@@ -757,6 +875,15 @@ function renderShiftForm(view, mode, id) {
   view.innerHTML = `
     <h2>${heading}</h2>
     <form id="f" class="card" novalidate>
+      ${mode === 'end' ? `<section class="summary-import" id="summary-import" data-state="idle" aria-labelledby="summary-heading">
+        <h3 id="summary-heading">Just Eat shift summary</h3>
+        <p class="muted small">Screenshot today’s Just Eat earnings summary (the list of delivery runs) and upload it here. Up to ${SUMMARY_MAX}; select them together.</p>
+        <input id="summary-files" class="sr-file" type="file" multiple accept="image/png,image/jpeg,image/webp,image/bmp">
+        <label class="btn primary upload-btn" for="summary-files" id="summary-btn">Upload summary screenshots</label>
+        <div class="upload-bar" id="summary-bar" role="progressbar" aria-label="Reading the summary" aria-valuemin="0" aria-valuemax="100" hidden><span id="summary-bar-fill"></span></div>
+        <p class="upload-status small" id="summary-status" role="status">Your jobs, pay and waits are worked out from this. Read on this phone; never uploaded.</p>
+        <div class="summary-result small" id="summary-result" hidden></div>
+      </section>` : ''}
       <label class="field">
         <span>Total earnings from all your apps, including tips (£) <small>(tips added later? Edit the shift then)</small></span>
         <input name="earnings" type="number" inputmode="decimal" step="0.01" min="0" value="${esc(shift.earnings)}" placeholder="e.g. 75.40" required>
@@ -826,6 +953,7 @@ function renderShiftForm(view, mode, id) {
     });
   }
   updatePreview();
+  const summaryImport = mode === 'end' ? setupSummaryImport(shift, read, f) : null;
   if (mode !== 'edit') f.earnings.focus();
 
   f.onsubmit = (e) => {
@@ -856,6 +984,7 @@ function renderShiftForm(view, mode, id) {
     s.miles = +s.miles;
     if (!s.id) s.id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
+    summaryImport?.apply();
     const shifts = store.shifts.filter((x) => x.id !== s.id);
     shifts.push(s);
     shifts.sort((a, b) => new Date(b.start) - new Date(a.start));
@@ -1085,6 +1214,23 @@ function postcodeCentre(postcode) {
   return postcodeCentres.get(postcode);
 }
 const pickupCentreFor = (details) => postcodeCentre(TrafficModel.postcode(details?.pickup));
+// Many postcodes in one request (Postcodes.io accepts up to 100), filling the same cache.
+async function postcodeCentresBulk(postcodes) {
+  const wanted = [...new Set(postcodes.filter(Boolean))].filter((pc) => !postcodeCentres.has(pc));
+  for (let i = 0; i < wanted.length; i += 100) {
+    try {
+      const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 10000);
+      const response = await fetch('https://api.postcodes.io/postcodes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ postcodes: wanted.slice(i, i + 100) }), signal: controller.signal });
+      clearTimeout(timer);
+      const body = response.ok ? await response.json() : null;
+      for (const item of body?.result || []) {
+        const p = item.result;
+        if (p && Number.isFinite(p.latitude) && Number.isFinite(p.longitude)) postcodeCentres.set(item.query, Promise.resolve({ lat: p.latitude, lng: p.longitude }));
+      }
+    } catch { /* offline or slow: single lookups below, or no GPS evidence for those offers */ }
+  }
+  return Object.fromEntries(await Promise.all(postcodes.filter(Boolean).map(async (pc) => [pc, await postcodeCentre(pc)])));
+}
 
 const postcodeVenues = new Map();
 async function searchPostcode(postcode, signal) {
@@ -1238,6 +1384,19 @@ function bindParkingEditor(root, id) {
 
 // ---------- Order: offer → pickup → waiting → deliver ----------
 
+// Every offer screenshot that is read is remembered automatically (no taps) so the end-of-shift summary can be matched to it.
+const OFFER_LOG_MAX = 300, OFFER_LOG_DAYS = 21;
+function logOffer(entry) {
+  const cutoff = Date.now() - OFFER_LOG_DAYS * 86400000;
+  const list = store.offers.filter((o) => o && Number.isFinite(+new Date(o.at)) && +new Date(o.at) > cutoff);
+  // Uploading the same screenshot again within ten minutes updates the earlier entry rather than adding a second offer.
+  const key = (o) => [o.fee, o.miles, String(o.pickup || '').split('\n')[0]].join('|');
+  const same = list.findIndex((o) => key(o) === key(entry) && Math.abs(+new Date(o.at) - +new Date(entry.at)) < 10 * 60000);
+  if (same >= 0) list[same] = { ...list[same], ...entry, id: list[same].id };
+  else list.push({ id: newId(), ...entry });
+  store.offers = list.slice(-OFFER_LOG_MAX);
+}
+
 const EMPTY_ORDER = { step: 'offer', fee: '', miles: '', mins: '', placeId: null, arrivedAt: null, collectedAt: null };
 
 function setOrder(changes) {
@@ -1272,7 +1431,8 @@ function renderOrder(view) {
 
 function renderOffer(view) {
   const o = store.order;
-  const simple = o.acceptedAt ? o.workflowMode === 'simple' : workflowMode() === 'simple';
+  const auto = !o.acceptedAt && workflowMode() === 'auto';
+  const simple = o.acceptedAt ? o.workflowMode === 'simple' : workflowMode() !== 'detailed';
   view.innerHTML = `
     ${simple ? '' : stepPills('offer')}
     <form id="of" class="card offer-entry" novalidate>
@@ -1306,13 +1466,13 @@ function renderOffer(view) {
       <section id="offer-traffic" class="traffic-status" aria-label="Traffic estimate" hidden></section>
       ${simple ? '' : '<div id="offer-place"></div>'}
       <p class="error" id="offer-error" role="alert" hidden></p>
-      <button class="btn primary huge" type="button" id="take">${simple ? 'Confirm' : 'Picked up'}</button>
+      ${auto ? '' : `<button class="btn primary huge" type="button" id="take">${simple ? 'Confirm' : 'Picked up'}</button>`}
       ${simple ? '<details class="offer-how" id="offer-how"><summary>How this is worked out</summary><p class="small" id="offer-profit-costs"></p><p class="muted small" id="offer-estimate-note">Estimated from mileage and your configured speed and stop allowance, before tax. Actual waiting and return travel may change the result.</p></details>' : `<details class="offer-extra"${o.mins !== '' ? ' open' : ''}><summary>Offer time & calculation</summary>
         <label class="field"><span>Minutes <small>(optional, if the offer shows a time)</small></span>
           <input name="mins" type="number" inputmode="numeric" min="0" placeholder="Leave blank to estimate" value="${esc(o.mins)}"></label>
         <p class="muted small" id="offer-calculation"></p>
       </details>`}
-      <button class="btn link" type="button" id="clear">${o.acceptedAt ? 'Cancel this order' : 'Clear for next order'}</button>
+      ${auto ? '' : `<button class="btn link" type="button" id="clear">${o.acceptedAt ? 'Cancel this order' : 'Clear for next order'}</button>`}
     </form>`;
 
   const f = $('#of');
@@ -1379,6 +1539,8 @@ function renderOffer(view) {
         etaState={...etaState,base:etaState.minutes,at:new Date(ETAModel.timeAt(etaState.ref,readAt)).toISOString(),...(learned?{learned,minutes:Math.max(1,etaState.minutes+learned.offset)}:{})};
       }
       if(window.NativeTracking)pickupCentreFor(store.order.offerDetails); // warm the pickup-target lookup for Confirm
+      const loggedFee=parseFloat(f.fee.value),loggedMiles=parseFloat(f.miles.value);
+      if(loggedFee>0)logOffer({at:etaState?etaState.at:readAt.toISOString(),shiftId:store.active?.id||null,fee:loggedFee,miles:Number.isFinite(loggedMiles)?loggedMiles:null,pickup:store.order.offerDetails?.pickup||'',dropoffs:store.order.offerDetails?.dropoffs||[],base:etaState?.base??null,shown:etaState?.minutes??null,source:'screenshot'});
       if(!etaState)warnings.push(result.arrivals?.length>1?'Could not use the offer’s arrival times (check they are current); using the mileage estimate.':'No arrival times found; using the mileage estimate.');
       update();
       importStatus.textContent='Reading complete—read in '+((performance.now()-readStarted)/1000).toFixed(1)+' s';
@@ -1463,7 +1625,7 @@ function renderOffer(view) {
 
   f.addEventListener('input', (e) => { if (!e.target.classList.contains('picker-input')) update(); });
   f.onsubmit = (e) => e.preventDefault();
-  $('#take').onclick = () => {
+  if ($('#take')) $('#take').onclick = () => {
     if (simple && (f.fee.value === '' || f.miles.value === '' || !Number.isFinite(+f.fee.value) || !Number.isFinite(+f.miles.value) || +f.fee.value < 0 || +f.miles.value < 0)) {
       $('#offer-error').textContent = 'Upload your offer screenshot first. If it can’t be read, type the fee and miles.'; $('#offer-error').hidden = false; showManual(); return;
     }
@@ -1496,7 +1658,7 @@ function renderOffer(view) {
     }
     render();
   };
-  $('#clear').onclick = () => {
+  if ($('#clear')) $('#clear').onclick = () => {
     if (store.order.acceptedAt && !confirm('Cancel this accepted order? No completed delivery will be saved.')) return;
     store.order = { ...EMPTY_ORDER }; render();
   };
@@ -1967,11 +2129,12 @@ function renderSettings(view) {
     <div id="traffic-settings-host"></div>
     <section class="card">
       <h2>Job workflow</h2>
-      <div class="chips two" role="group" aria-label="Job workflow">
+      <div class="chips three workflow" role="group" aria-label="Job workflow">
+        <button type="button" data-workflow="auto" aria-pressed="${workflowMode() === 'auto'}">Automatic</button>
         <button type="button" data-workflow="simple" aria-pressed="${workflowMode() === 'simple'}">Simple</button>
         <button type="button" data-workflow="detailed" aria-pressed="${workflowMode() === 'detailed'}">Detailed</button>
       </div>
-      <p class="muted small">Simple: fee + miles → Confirm → Finish job, then optional location capture. Detailed adds restaurant selection, arrival and food collection timings. Applies to your next job; an accepted job keeps its workflow.</p>
+      <p class="muted small">Automatic: no Confirm or Finish job taps. Check offers by screenshot during the shift; at the end, upload your Just Eat summary and your jobs, pay and waits are matched up for you (using GPS on Android). Simple: fee + miles → Confirm → Finish job, then optional location capture. Detailed adds restaurant selection, arrival and food collection timings. Applies to your next job; an accepted job keeps its workflow.</p>
     </section>
     <section class="card">
       <h2>Delivery location</h2>
@@ -2036,7 +2199,7 @@ function renderSettings(view) {
     button.onclick = () => {
       save('sp.workflowMode',button.dataset.workflow);
       document.querySelectorAll('[data-workflow]').forEach(choice => choice.setAttribute('aria-pressed',String(choice === button)));
-      toast((workflowMode() === 'simple' ? 'Simple' : 'Detailed') + ' workflow selected for your next job');
+      toast(({ auto: 'Automatic', simple: 'Simple', detailed: 'Detailed' })[workflowMode()] + ' workflow selected for your next job');
     };
   });
   $('#platform-form').onsubmit = (e) => {
@@ -2142,7 +2305,7 @@ function exportCsv() {
 }
 
 async function exportBackup() {
-  const data = { app: 'shift-profit', version: 3, exportedAt: new Date().toISOString(), settings: store.settings, shifts: store.shifts, deliveries: store.deliveries, order: store.order, active: store.active, places: store.places, area: store.area, platforms: store.platforms, selectedPlatform: store.platform, captureDeliveryLocation:captureEnabled(), workflowMode:workflowMode() };
+  const data = { app: 'shift-profit', version: 3, exportedAt: new Date().toISOString(), settings: store.settings, shifts: store.shifts, deliveries: store.deliveries, offers: store.offers, order: store.order, active: store.active, places: store.places, area: store.area, platforms: store.platforms, selectedPlatform: store.platform, captureDeliveryLocation:captureEnabled(), workflowMode:workflowMode() };
   if(!await download(`shift-profit-backup-${today()}.json`, JSON.stringify(data, null, 2), 'application/json'))return;
   store.lastBackup = new Date().toISOString();
   toast(window.NativeTracking?'Backup saved to your chosen location':'Backup saved to your Downloads folder');
@@ -2166,11 +2329,12 @@ async function importBackup(file) {
     if(window.NativeTracking)await window.NativeTracking.restore(data);
     stopDeliveryCapture(); deliveryCapture = null; showDeliveryCapture();
     save('sp.captureDeliveryLocation', data.captureDeliveryLocation !== false);
-    if (['simple','detailed'].includes(data.workflowMode)) save('sp.workflowMode',data.workflowMode);
+    if (['simple','detailed','auto'].includes(data.workflowMode)) save('sp.workflowMode',data.workflowMode);
     store.settings = { ...DEFAULT_SETTINGS, ...data.settings };
     store.shifts = shifts;
     store.places = places;
     store.deliveries = deliveries;
+    store.offers = (Array.isArray(data.offers) ? data.offers : []).filter((o) => o && o.id && Number.isFinite(+new Date(o.at)) && Number.isFinite(+o.fee));
     store.platforms = data.platforms;
     store.platform = data.selectedPlatform === 'all' || store.platforms.some((p) => p.id === data.selectedPlatform) ? data.selectedPlatform : 'just-eat';
     const order = data.order;

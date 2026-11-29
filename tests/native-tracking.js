@@ -21,6 +21,7 @@ async function verifyTargetRecovery(){
  const postcodeRequests=[];await context.route('https://api.postcodes.io/**',route=>{postcodeRequests.push(route.request().url());return route.fulfill({contentType:'application/json',body:JSON.stringify({status:200,result:{latitude:53.51,longitude:-2.31}})});});
  await context.route(base,async route=>{const response=await route.fetch();await route.fulfill({response,body:(await response.text()).replace('<script src="app.js"></script>','<script src="native-tracking.js"></script><script src="app.js"></script>')});});
  await context.addInitScript(()=>{
+   if(localStorage.getItem('sp.workflowMode')===null)localStorage.setItem('sp.workflowMode',JSON.stringify('simple')); // this test covers the live Confirm / Finish flow
    window.nativeCalls=[];window.nativeState={};window.nativeEvents=[];window.fileSaved=true;
    window.Capacitor={isNativePlatform:()=>true,Plugins:{ShiftTracker:{
      state:async()=>({...nativeState}),start:async args=>{nativeCalls.push(['start',args]);nativeState={...nativeState,shiftId:args.shiftId,running:true,paused:false};},
