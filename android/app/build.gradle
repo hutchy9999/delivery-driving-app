@@ -28,7 +28,24 @@ android {
             keyPassword trialSigning.getProperty('keyPassword', '')
         }
     }
+    // Side-by-side trial build made in the cloud: own app id (so it installs next to the real app without touching its data),
+    // signed with the shared trial key in android/cloud-trial.keystore. NOT the private key used for normal releases.
+    signingConfigs {
+        cloud {
+            storeFile file('../cloud-trial.keystore')
+            storePassword 'android'
+            keyAlias 'shift-profit-cloud'
+            keyPassword 'android'
+        }
+    }
     buildTypes {
+        cloud {
+            initWith release
+            applicationIdSuffix ".cloud"
+            versionNameSuffix "-cloud"
+            signingConfig signingConfigs.cloud
+            matchingFallbacks = ['release']
+        }
         release {
             signingConfig signingConfigs.trial
             minifyEnabled false

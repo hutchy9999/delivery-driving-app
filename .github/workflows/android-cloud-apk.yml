@@ -1,0 +1,50 @@
+# Builds the side-by-side "Shift Profit (new)" trial APK in the cloud (no laptop needed).
+# Run it from the Actions tab (Run workflow) or it runs when Android/web sources change on the trial branches.
+# The APK has its own app id (com.hutchy9999.shiftprofit.cloud), so it installs next to the real app and does not touch its data.
+name: Android cloud trial APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['ccr-*']
+    paths: ['android/**', 'scripts/**', '*.js', '*.html', '*.css', 'vendor/**', 'package*.json', '.github/workflows/android-cloud-apk.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - uses: android-actions/setup-android@v3
+      - name: Install Android SDK 36
+        run: sdkmanager --install "platforms;android-36" "build-tools;36.0.0"
+      - name: Install dependencies and bundle the web app
+        run: |
+          npm ci --no-audit --no-fund
+          npm run android:sync
+      - name: Build the side-by-side APK
+        run: ./android/gradlew -p android assembleCloud --no-daemon
+      - name: Check the APK is signed and holds the new screens
+        run: |
+          APK=android/app/build/outputs/apk/cloud/app-cloud.apk
+          ls -l "$APK"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$APK"
+          unzip -l "$APK" | grep -E "assets/public/(eta-model.js|vendor/tesseract/lang/eng.traineddata.gz)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shift-profit-cloud-apk
+          path: android/app/build/outputs/apk/cloud/app-cloud.apk
+          if-no-files-found: error
+          retention-days: 30

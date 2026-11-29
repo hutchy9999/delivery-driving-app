@@ -51,3 +51,14 @@ Asset preparation copies a public-file allowlist. Credentials, backups, signing 
 Validation covers Java stop logic, mocked native bridge, web regressions, private backup round-trip, build/lint/signature checks. Emulator launch failed in this desktop environment; no emulator/physical-device pass is claimed. Inherited CLI moderate npm advisories concern iOS/dev tooling (uuid/xcode), outside the Android runtime; dependencies remain pinned.
 
 Sources: [Android location service](https://codelabs.developers.google.com/codelabs/while-in-use-location), [foreground-service restrictions](https://developer.android.com/develop/background-work/services/fgs/restrictions-bg-start), [Capacitor target matrix](https://capacitorjs.com/docs/android/setting-target-sdk), [Google endpoint reference](https://developers.google.com/maps/documentation/javascript/reference/route).
+
+## Cloud-built side-by-side APK (no laptop)
+
+The APK bundles its own copy of the web app, so merging web changes does **not** update an installed APK; it must be rebuilt. When the private signing key is not to hand, GitHub Actions (`.github/workflows/android-cloud-apk.yml`) builds a separate **Shift Profit (new)** app:
+
+- App id `com.hutchy9999.shiftprofit.cloud`, so it installs **next to** the real app and never touches its data. Browser, real APK and this build keep separate records.
+- Signed with the shared trial key `android/cloud-trial.keystore` (password `android`). This is a convenience key for the side-by-side build only and is committed on purpose; it is **not** the private release key. Anyone with repo access could sign a same-id APK with it, so keep the repo private or move to a GitHub-secret key if that matters. Builds signed with this one key update each other in place.
+- Build: Actions tab -> *Android cloud trial APK* -> Run workflow (it also runs on pushes to `ccr-*` branches). Download the `shift-profit-cloud-apk` artifact (a zip containing `app-cloud.apk`) on the phone.
+- Move your records over: in the **real** app, Settings -> Your data -> back up to a file; in **Shift Profit (new)**, Settings -> Your data -> Restore from backup file. The Google key must be re-entered (it is excluded from backups). Keep using one app as the main record keeper.
+- This environment cannot run the Android SDK build itself (the SDK host is blocked), so the build is validated only by the workflow run.
+

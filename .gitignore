@@ -7,3 +7,6 @@ android/app/build/
 *.keystore
 *.jks
 *backup*.json
+
+# Shared key for the side-by-side cloud trial APK only (see docs/ANDROID_TRIAL.md); the private release key stays out of git.
+!android/cloud-trial.keystore
