@@ -1280,10 +1280,10 @@ function renderOffer(view) {
         <div class="upload-head">
           <svg class="upload-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5h3l1.5-2.5h7L17 8.5h3V19H4z"/><circle cx="12" cy="13.5" r="3.5"/></svg>
           <div><h2 id="screenshot-heading">Offer screenshot</h2>
-            <p class="muted small" id="upload-hint">Screenshot the Just Eat offer, then choose it here.</p></div>
+            <p class="muted small" id="upload-hint">Screenshot the Just Eat offer, then upload it below to decide if it’s worth accepting</p></div>
         </div>
         <input id="offer-screenshot" class="sr-file" type="file" accept="image/png,image/jpeg,image/webp,image/bmp">
-        <label class="btn primary upload-btn" for="offer-screenshot" id="upload-btn">Choose offer screenshot</label>
+        <label class="btn primary upload-btn" for="offer-screenshot" id="upload-btn">Upload screenshot</label>
         <ol class="upload-steps" id="upload-steps" aria-hidden="true" hidden>
           <li data-step="load"><span class="step-dot"></span><span>Reader ready</span></li>
           <li data-step="read"><span class="step-dot"></span><span>Reading the offer <b id="read-percent"></b></span></li>
@@ -1341,7 +1341,7 @@ function renderOffer(view) {
       else { uploadBar.removeAttribute('aria-valuenow'); uploadFill.style.width = ''; $('#read-percent').textContent = ''; }
     } else if (state === 'done') { markSteps('rate'); uploadSteps.querySelector('[data-step="rate"]').className = 'done'; $('#read-percent').textContent = ''; }
     else if (state === 'error') { markSteps(uploadStage, true); $('#read-percent').textContent = ''; }
-    uploadBtn.textContent = state === 'idle' ? 'Choose offer screenshot' : state === 'working' ? 'Choose a different screenshot' : state === 'done' ? 'New screenshot' : 'Choose another screenshot';
+    uploadBtn.textContent = state === 'idle' ? 'Upload screenshot' : state === 'working' ? 'Upload a different screenshot' : state === 'done' ? 'New screenshot' : 'Upload another screenshot';
   };
   screenshot.onchange = () => {
     if (offerScreenshotCancel) offerScreenshotCancel();
