@@ -1313,10 +1313,10 @@ function renderOffer(view) {
       if (message && f.isConnected) importStatus.textContent=message;
       if(message)traffic?.cancel('Screenshot reading stopped. Using the mileage estimate.');
     };
-    const deadline = setTimeout(()=>stop('Reading reached the 10-second limit. Check your connection on first use, try again, or enter the details manually.'),10000);
+    const deadline = setTimeout(()=>stop('Reading reached the 30-second limit. Try again, or enter the details manually.'),30000);
     offerScreenshotCancel=()=>stop();
     cancelScreenshot.hidden=false;cancelScreenshot.onclick=()=>stop('Reading stopped. Enter fee and miles manually and continue.');
-    importStatus.textContent='Reading screenshot… up to 10 seconds. You can still enter values or Confirm.';
+    importStatus.textContent='Reading screenshot… You can still enter values or Confirm.';
     OfferOCR.read(file,{signal:controller.signal,onProgress:message=>{if(!done&&f.isConnected)importStatus.textContent=message+' You can continue manually.';}}).then(result=>{
       if(done || !f.isConnected || store.order.acceptedAt || store.order.step !== 'offer') return;
       const warnings=[...result.warnings];
@@ -2120,6 +2120,8 @@ if ('serviceWorker' in navigator) {
     if (hadController && /^(#home|#history|#places)?$/.test(location.hash)) location.reload();
   });
   navigator.serviceWorker.register('sw.js').catch(() => {});
+  // Once the app is up, quietly save the offline screenshot reader so it's ready on a shift.
+  navigator.serviceWorker.ready.then((r) => setTimeout(() => r.active?.postMessage('warm-ocr'), 3000)).catch(() => {});
 }
 // Ask Chrome not to clear our data when the phone is low on space.
 navigator.storage?.persist?.().catch(() => {});
