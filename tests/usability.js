@@ -1,3 +1,4 @@
+const {offerField}=require('./offer-helper');
 const { chooseProvider } = require('./provider-helper');
 const {chromium}=require('playwright');const assert=require('node:assert/strict');const path=require('node:path');
 (async()=>{const browser=await chromium.launch();try{
@@ -19,9 +20,9 @@ await page.click('.shift-options summary');await page.click('#net-today h2');ass
 await page.emulateMedia({colorScheme:'dark'});await shot('shift-dark');await page.emulateMedia({colorScheme:'light'});
 await seed({},'order');assert.equal(await page.locator('#start-from-order').count(),0);assert.ok(await page.locator('main > :first-child').evaluate(e=>e.matches('.steps')));assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('sp.active')||'null')),null);await shot('offer-off-shift');
 await seed({'sp.active':active},'order');const positions=[];
-for(const [fee,miles]of [['',''],['7','3'],['2','3'],['5','3']]){await page.fill('[name=fee]',fee);await page.fill('[name=miles]',miles);positions.push((await page.locator('#take').boundingBox()).y);}
+for(const [fee,miles]of [['',''],['7','3'],['2','3'],['5','3']]){await offerField(page, 'fee', fee);await offerField(page, 'miles', miles);positions.push((await page.locator('#take').boundingBox()).y);}
 assert.ok(Math.max(...positions)-Math.min(...positions)<3,'offer result must not move acceptance while entering common offers: '+positions);
-assert.equal(await page.locator('[name=mins]').isVisible(),false);await page.fill('[name=fee]','7');await page.locator('[name=fee]').blur();await shot('offer');
+assert.equal(await page.locator('[name=mins]').isVisible(),false);await offerField(page, 'fee', '7');await page.locator('[name=fee]').blur();await shot('offer');
 await page.click('.offer-extra summary');await page.fill('[name=mins]','20');await page.reload();assert.equal(await page.locator('[name=mins]').inputValue(),'20');assert.ok(await page.locator('[name=mins]').isVisible());
 const order={step:'pickup',id:'accepted',acceptedAt:new Date().toISOString(),placeId:'p',platformId:'just-eat',platformName:'Just Eat',shiftId:'review',restaurantName:place.name,fee:'7',miles:'3'};
 await seed({'sp.active':active,'sp.order':order},'order');const arrive=await page.locator('#arrived').boundingBox(),spot=await page.locator('#spot').boundingBox();assert.ok(arrive.y<spot.y);assert.ok((await page.locator('#arrived').getAttribute('class')).includes('primary'));assert.ok(!(await page.locator('#spot').getAttribute('class')).includes('primary'));assert.equal(await page.locator('.order-platform-context p').count(),0);await shot('pickup');

@@ -1,3 +1,4 @@
+const {offerField}=require('./offer-helper');
 // Every screen/state × light/dark × 3 widths. Measures targets, spacing, font sizes, clipping, overflow + axe.
 const { chromium, devices } = require('playwright');
 const fs = require('fs');
@@ -31,7 +32,7 @@ const SCREENS = [
   ['order: all overview', seed({ 'sp.platform': JSON.stringify('all') }), '#order'],
   ['platform: long custom name', seed({ 'sp.platforms': JSON.stringify([{ id: 'p-long', name: 'An exceptionally long delivery platform name' }]), 'sp.platform': JSON.stringify('p-long') }), '#order'],
   ['settings: duplicate platform', seed(), '#settings', async (p) => { await p.fill('[name=platformName]', 'All'); await p.click('#platform-form button'); }],
-  ['order: offer + picker open', seed(), '#order', async (p) => { await p.fill('[name=fee]', '5'); await p.fill('[name=miles]', '2'); await p.fill('.picker-input', 'n'); }],
+  ['order: offer + picker open', seed(), '#order', async (p) => { await offerField(p, 'fee', '5'); await offerField(p, 'miles', '2'); await p.fill('.picker-input', 'n'); }],
   ['order: search results', seed(), '#order', async (p) => { await p.fill('.picker-input', 'nand'); await p.waitForTimeout(600); }],
   ['order: offer + place picked', seed({ 'sp.order': JSON.stringify({ step: 'offer', fee: '5', miles: '2', placeId: 'n' }) }), '#order'],
   ['order: pickup known', seed({ 'sp.order': JSON.stringify({ step: 'pickup', placeId: 'n' }) }), '#order'],

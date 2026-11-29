@@ -1,3 +1,4 @@
+const {offerField}=require('./offer-helper');
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const {chromium,devices}=require('playwright');
 const AXE=fs.readFileSync(require.resolve('axe-core/axe.min.js'),'utf8');
@@ -30,7 +31,7 @@ const details={fee:12,miles:9,pickup:"McDonald's, Salford M5 3AA",dropoffs:['Cus
  const expected=(12-4*(1.4*4.54609/45+.05)-39/60*1.16)/(39/60);assert.match(await page.textContent('.offer-rate'),new RegExp(expected.toFixed(2).replace('.','\\.')),'effective rate divides net by whole job duration');
  let calls=await page.evaluate(()=>calls);assert.equal(calls.length,2);assert.equal(calls[0].destination,'M5 3AA, UK');assert.deepEqual(calls[0].origin,{lat:53.48,lng:-2.25});assert.deepEqual(calls[1].intermediates,[{location:'M1 1AA, UK'}]);assert.equal(calls[1].destination,'M2 2AA, UK');assert.ok(!JSON.stringify(calls).includes('Customer'));assert.deepEqual(external,[],'traffic makes no Postcodes.io requests');
  assert.equal(await page.evaluate(()=>watches.size),0,'GPS watch stops after a fresh fix');
- await page.fill('[name=fee]','13');assert.equal(await page.evaluate(()=>calls.length),2,'editing payment does not spend more routing requests');await page.fill('[name=fee]','12');
+ await offerField(page, 'fee', '13');assert.equal(await page.evaluate(()=>calls.length),2,'editing payment does not spend more routing requests');await offerField(page, 'fee', '12');
  await page.click('.traffic-breakdown summary');assert.match(await page.textContent('#offer-traffic'),/Settings default/);assert.match(await page.textContent('#offer-traffic'),/4 mi/);
  for(const colorScheme of ['light','dark'])for(const width of [320,393]){await page.emulateMedia({colorScheme});await page.setViewportSize({width,height:850});await page.addScriptTag({content:AXE});assert.deepEqual(await page.evaluate(async()=>(await axe.run(document,{runOnly:['wcag2a','wcag2aa','wcag22aa']})).violations.map(v=>v.id)),[]);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);if(process.env.SCREENSHOT_DIR&&width===393)await page.screenshot({path:path.join(process.env.SCREENSHOT_DIR,`traffic-offer-${colorScheme}.png`),fullPage:true});}
  await page.click('#take');await page.locator('#delivered').waitFor();const accepted=await page.evaluate(()=>JSON.parse(localStorage['sp.order']));assert.equal(accepted.miles,'9','entered offer miles remain saved');assert.ok(!JSON.stringify(accepted).includes('durationMillis'));assert.ok(!JSON.stringify(accepted).includes('53.48'));

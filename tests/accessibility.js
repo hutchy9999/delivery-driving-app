@@ -1,3 +1,4 @@
+const {offerField}=require('./offer-helper');
 const { chooseProvider } = require('./provider-helper');
 // Visits every screen in light and dark mode; runs axe + a 48px tap-target check.
 const { chromium, devices } = require('playwright');
@@ -24,9 +25,9 @@ const MIN = 48;
       ['history', async () => p.goto('http://localhost:8765/#history')],
       ['order-overview', async () => p.goto('http://localhost:8765/#order')],
       ['order-empty', async () => { await chooseProvider(p, 'just-eat'); }],
-      ['order-good', async () => { await p.fill('[name=fee]', '4'); await p.fill('[name=miles]', '1.5'); }],
-      ['order-ok', async () => { await p.fill('[name=fee]', '5'); await p.fill('[name=miles]', '3'); }],
-      ['order-poor', async () => { await p.fill('[name=fee]', '5'); await p.fill('[name=miles]', '7'); }],
+      ['order-good', async () => { await offerField(p, 'fee', '4'); await offerField(p, 'miles', '1.5'); }],
+      ['order-ok', async () => { await offerField(p, 'fee', '5'); await offerField(p, 'miles', '3'); }],
+      ['order-poor', async () => { await offerField(p, 'fee', '5'); await offerField(p, 'miles', '7'); }],
       ['order-picker', async () => { await p.fill('.picker-input', 'nand'); await p.waitForTimeout(600); }],
       ['pickup-new', async () => { await p.evaluate(() => { localStorage['sp.places'] = JSON.stringify([{ id: 'p1', name: "Nando's", area: '', note: '', parkType: '', parkLimit: '', ease: '', spot: null, waits: [] }]); localStorage['sp.order'] = JSON.stringify({ step: 'pickup', fee: '5', miles: '2', mins: '', placeId: 'p1' }); }); await p.goto('http://localhost:8765/#history'); await p.goto('http://localhost:8765/#order'); }],
       ['waiting', async () => { await p.click('#arrived'); }],

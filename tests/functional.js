@@ -1,3 +1,4 @@
+const {offerField}=require('./offer-helper');
 const { chooseProvider } = require('./provider-helper');
 const { chromium, devices } = require('playwright');
 const fs = require('fs');
@@ -179,33 +180,33 @@ const ok = (cond, msg) => { if (cond) pass++; else { fail++; console.log('FAIL:'
   await chooseProvider(p, 'just-eat');
   ok(await hash() === '#order', 'order tab opens');
   ok(await p.evaluate(() => document.activeElement.name) === 'fee', 'fee box focused');
-  ok((await p.textContent('#order-result')).includes('Type the fee'), 'order prompt when empty');
-  await p.fill('[name=fee]', '4');
-  ok((await p.textContent('#order-result')).includes('Type the fee'), 'needs miles too');
-  await p.fill('[name=miles]', '1.5');
+  ok((await p.textContent('#order-result')).includes('Upload an offer screenshot'), 'order prompt when empty');
+  await offerField(p, 'fee', '4');
+  ok((await p.textContent('#order-result')).includes('Upload an offer screenshot'), 'needs miles too');
+  await offerField(p, 'miles', '1.5');
   let res = await p.textContent('#order-result');
   ok(res.includes('£14.11/hr') && res.includes('Worth taking') && res.includes('14 min') && res.includes('estimated') && (await p.textContent('#offer-calculation')).includes('from £12.00/hr, borderline from £10.00/hr'), 'order £4 / 1.5mi: ' + res.replace(/\s+/g, ' '));
   await fillMinutes('10');
   res = await p.textContent('#order-result');
   ok(res.includes('Worth taking') && res.includes('from offer') && !res.includes('Time estimated'), 'minutes from offer used: ' + res.replace(/\s+/g, ' '));
-  await p.fill('[name=mins]', ''); await p.fill('[name=fee]', '5'); await p.fill('[name=miles]', '3');
+  await p.fill('[name=mins]', ''); await offerField(p, 'fee', '5'); await offerField(p, 'miles', '3');
   res = await p.textContent('#order-result');
   ok(res.includes('£11.22/hr') && res.includes('Borderline'), '£11.22/hr is borderline (£10–£11.99)');
-  await p.fill('[name=fee]', '4.50'); await p.fill('[name=miles]', '3');
+  await offerField(p, 'fee', '4.50'); await offerField(p, 'miles', '3');
   res = await p.textContent('#order-result');
   ok(res.includes('£9.72/hr') && res.includes('Not worth it'), 'under £10/hr is not worth it: ' + res.replace(/\s+/g, ' '));
-  await p.fill('[name=fee]', '5'); await p.fill('[name=miles]', '7');
+  await offerField(p, 'fee', '5'); await offerField(p, 'miles', '7');
   ok((await p.textContent('#order-result')).includes('Not worth it'), 'long cheap order is poor');
   await tap('[data-tab=home]'); await tap('[data-tab=order]');
   ok(await p.inputValue('[name=fee]') === '5' && await p.inputValue('[name=miles]') === '7', 'order numbers kept when switching tabs');
   await tap('#clear');
-  ok(await p.inputValue('[name=fee]') === '' && await p.inputValue('[name=miles]') === '' && (await p.textContent('#order-result')).includes('Type the fee'), 'clear empties the calculator');
+  ok(await p.inputValue('[name=fee]') === '' && await p.inputValue('[name=miles]') === '' && (await p.textContent('#order-result')).includes('Upload an offer screenshot'), 'clear empties the calculator');
   ok(await p.evaluate(() => document.activeElement.name) === 'fee', 'clear refocuses fee');
   ok(!(await p.textContent('main')).toLowerCase().includes('cheat'), 'no cheat sheet');
   await tap('#gear');
   await p.fill('[name=goodPerHour]', '20'); await p.fill('[name=okPerHour]', '15'); await p.fill('[name=stopMins]', '5');
   await tap('[data-tab=order]');
-  await p.fill('[name=fee]', '4'); await p.fill('[name=miles]', '1.5');
+  await offerField(p, 'fee', '4'); await offerField(p, 'miles', '1.5');
   res = await p.textContent('#order-result');
   ok(res.includes('£18.27/hr') && res.includes('Borderline') && res.includes('11 min') && (await p.textContent('#offer-calculation')).includes('from £20.00/hr, borderline from £15.00/hr'), 'order settings take effect: ' + res.replace(/\s+/g, ' '));
   await tap('#gear');
@@ -218,7 +219,7 @@ const ok = (cond, msg) => { if (cond) pass++; else { fail++; console.log('FAIL:'
   ok((await p.textContent('main')).includes('No collections recorded'), 'platform places empty state');
   await tap('[data-tab=order]');
   ok((await p.textContent('.steps')).replace(/\s+/g, ' ').includes('1 Offer'), 'offer step shown');
-  await p.fill('[name=fee]', '5'); await p.fill('[name=miles]', '2');
+  await offerField(p, 'fee', '5'); await offerField(p, 'miles', '2');
   await p.fill('.picker-input', "Nando's");
   await p.waitForTimeout(500);
   ok((await p.textContent('.sugg')).includes('Not listed? Add "Nando\'s"'), 'offers to add a place that is not listed');
@@ -252,7 +253,7 @@ const ok = (cond, msg) => { if (cond) pass++; else { fail++; console.log('FAIL:'
    ok((await p.textContent('.steps')).includes('1 Offer') && await p.inputValue('[name=fee]') === '', 'delivered returns to an empty offer');
   ok((await ls('sp.places'))[0].waits.length === 1, 'one wait recorded');
   // Second order from the same place: uses its own wait
-  await p.fill('[name=fee]', '5'); await p.fill('[name=miles]', '2'); await p.fill('.picker-input', 'nan');
+  await offerField(p, 'fee', '5'); await offerField(p, 'miles', '2'); await p.fill('.picker-input', 'nan');
   ok((await p.textContent('.sugg')).includes('1 visit · avg wait 7 min') && (await p.textContent('.sugg')).includes('Easy'), 'known place suggested with wait and tag');
   await tap('.sugg [data-id]');
   res = await p.textContent('#order-result');
@@ -275,7 +276,7 @@ const ok = (cond, msg) => { if (cond) pass++; else { fail++; console.log('FAIL:'
    await tap('#delivered');
    ok((await toast()).includes('Ready for the next order'), 'delivered without a place');
   // Restaurant search (OpenStreetMap via Photon, mocked)
-  await p.fill('[name=fee]', '6'); await p.fill('[name=miles]', '2');
+  await offerField(p, 'fee', '6'); await offerField(p, 'miles', '2');
   await p.fill('.picker-input', 'nand');
   ok((await p.textContent('.sugg')).includes('Searching'), 'shows searching while waiting');
   await p.waitForTimeout(600);

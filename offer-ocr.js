@@ -84,7 +84,7 @@
   function prepare() {
     if (!workerPromise) {
       const created=loadLibrary().then(engine=>engine.createWorker('eng',1,{workerPath:base()+'/worker.min.js',corePath:base(),langPath:base()+'/lang',
-        logger:message=>{if(message.status==='recognizing text')progress('Reading screenshot… '+Math.round(message.progress*100)+'%');}})).then(async worker=>{
+        logger:message=>{if(message.status==='recognizing text'){const percent=Math.round(message.progress*100);progress('Reading screenshot… '+percent+'%',{stage:'read',percent});}}})).then(async worker=>{
         // Sparse-text mode finds text scattered over an app screen (map, big fee, address lists) better than document layout analysis.
         await worker.setParameters({tessedit_pageseg_mode:'11'});return worker;});
       workerPromise=created;created.catch(()=>{if(workerPromise===created)workerPromise=null;});
@@ -99,7 +99,7 @@
     signal?.addEventListener('abort',abort,{once:true});
     const check=()=>{if(signal?.aborted)throw new DOMException('Reading stopped','AbortError');};
     try {
-      check();onProgress('Loading reader…');progress=onProgress;
+      check();onProgress('Loading reader…',{stage:'load'});progress=onProgress;
       const ready=prepare();
       bitmap=await createImageBitmap(file);check();
       // 720px wide reads the large Just Eat text (including arrival times) accurately and much faster than full resolution on a phone.
@@ -111,7 +111,7 @@
       for(let i=0;i<data.length;i+=4){const grey=.299*data[i]+.587*data[i+1]+.114*data[i+2];data[i]=data[i+1]=data[i+2]=grey;total+=grey;}
       if(total/(data.length/4)<128)for(let i=0;i<data.length;i+=4){data[i]=data[i+1]=data[i+2]=255-data[i];}
       context.putImageData(pixels,0,0);
-      const worker=await ready;check();onProgress('Reading screenshot…');
+      const worker=await ready;check();onProgress('Reading screenshot…',{stage:'read',percent:0});
       const result=await worker.recognize(canvas);check();
       const details=parse(result.data.text);
       if(result.data.confidence<60)details.warnings.unshift('Text quality was low. Check all extracted details carefully.');

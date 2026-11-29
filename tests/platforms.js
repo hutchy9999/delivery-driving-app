@@ -1,3 +1,4 @@
+const {offerField}=require('./offer-helper');
 const { chooseProvider } = require('./provider-helper');
 const { chromium, devices } = require('playwright');
 const assert = require('node:assert/strict');
@@ -40,8 +41,8 @@ const URL = 'http://localhost:8765/';
     await choose('all');
     assert.equal(await page.locator('#take').count(), 0, 'All cannot be assigned to an order');
     await choose('just-eat');
-    await page.fill('[name=fee]', '7');
-    await page.fill('[name=miles]', '3');
+    await offerField(page, 'fee', '7');
+    await offerField(page, 'miles', '3');
     await page.fill('.picker-input', 'Local Kitchen');
     await page.click('[data-new]');
     const placeId = (await read('sp.order')).placeId;

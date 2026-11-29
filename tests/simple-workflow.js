@@ -1,3 +1,4 @@
+const {offerField}=require('./offer-helper');
 const {chromium}=require('playwright');const assert=require('node:assert/strict');const fs=require('node:fs');const path=require('node:path');
 const axe=fs.readFileSync(require.resolve('axe-core/axe.min.js'),'utf8');
 (async()=>{const browser=await chromium.launch();try{
@@ -20,7 +21,7 @@ const axe=fs.readFileSync(require.resolve('axe-core/axe.min.js'),'utf8');
  await restore(backup);await page.goto('http://localhost:8765/#order');assert.equal(await page.textContent('#delivered'),'Finish job','active simple job survives backup restore');
  await page.clock.setFixedTime(new Date('2026-10-25T15:30:00Z'));await context.setOffline(true);await page.click('#delivered');assert.equal((await read('sp.deliveries')).length,1);assert.equal(await page.evaluate(()=>geoCalls),1);await page.evaluate(()=>geoFix());assert.equal((await read('sp.deliveries'))[0].deliveryLocation.accuracy,25);assert.equal(await page.locator('.picker-input').count(),1,'next offer follows newly chosen Detailed preference');await context.setOffline(false);
  await page.goto('http://localhost:8765/#settings');await page.click('[data-workflow=simple]');await page.goto('http://localhost:8765/#order');assert.equal(await page.textContent('#take'),'Confirm');assert.equal(await page.locator('.picker-input').count(),0);
- await page.fill('[name=fee]','6');await page.fill('[name=miles]','2');await page.click('#take');assert.ok(await page.locator('#location-capture').isHidden(),'next job needs no separate GPS-card dismissal');await page.click('#cancel-delivery');await page.locator('#take').waitFor();
+ await offerField(page, 'fee', '6');await offerField(page, 'miles', '2');await page.click('#take');assert.ok(await page.locator('#location-capture').isHidden(),'next job needs no separate GPS-card dismissal');await page.click('#cancel-delivery');await page.locator('#take').waitFor();
  const saved=(await read('sp.deliveries'))[0];assert.equal(saved.workflowMode,'simple');assert.equal(saved.collectedAt,null);assert.equal(saved.arrivedAt,null);assert.equal(saved.fee,'7');assert.equal(saved.miles,'3');
  await page.goto('http://localhost:8765/#delivery-edit/'+saved.id);await page.fill('[name=fee]','8');await page.click('#delivery-edit-form button[type=submit]');await page.waitForURL('**/#history');assert.equal((await read('sp.deliveries'))[0].fee,8);
  await page.goto('http://localhost:8765/#settings');const dl2=page.waitForEvent('download');await page.click('#backup');backup=JSON.parse(fs.readFileSync(await(await dl2).path(),'utf8'));await restore(backup);assert.equal((await read('sp.deliveries')).length,1);assert.equal(await read('sp.workflowMode'),'simple');

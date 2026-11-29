@@ -1,3 +1,4 @@
+const {offerField}=require('./offer-helper');
 const { chooseProvider } = require('./provider-helper');
 // End-to-end recording, reload/offline recovery, backups and old-data compatibility.
 const { chromium, devices } = require('playwright');
@@ -25,8 +26,8 @@ const URL = 'http://localhost:8765/';
     assert.ok(active.id);
     await route('#order');
     await chooseProvider(page, 'just-eat');
-    await page.fill('[name=fee]', '7');
-    await page.fill('[name=miles]', '3');
+    await offerField(page, 'fee', '7');
+    await offerField(page, 'miles', '3');
     await page.fill('.picker-input', 'Local Kitchen');
     await page.click('[data-new]');
     await page.click('#take');
