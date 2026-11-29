@@ -375,3 +375,9 @@ James did not want to tap Confirm / Finish job for every job. The Automatic work
 ## Backup banner removed (Nov 2026)
 
 At James's request the orange "Back up your shifts" banner on the Shift page (and its 14-day logic) is gone. Backups are still one tap in Settings → Your data, which shows the last backup date; nothing nags. Because the backup is the only copy of the learned data (waits, ETA corrections, offers, jobs) and uninstalling the app deletes it, back up now and then.
+
+## Simpler Settings and map (Nov 2026)
+
+- Settings: the Live traffic estimates card is gone (`TrafficSettings.render` and its markup removed; `traffic-settings.js` keeps only `config()`/`usage()` and the one-time switch-off, and the Google routing code stays dormant with no UI; tests that exercise it set `sp.googleRoutesKey`, `sp.trafficEnabled`, `sp.etaDefault` and `trafficWaitMins` by hand). Explanatory paragraphs on every Settings card (workflow, delivery location, provider, car & fuel hints, restaurant search privacy line, data, GPS card, diagnostics) were cut to one short line each. Privacy and Terms links moved to the bottom of Settings. Settings → Restaurant search now has a Saved places button.
+- Areas: `areas-ui.js` was rewritten as a single unfiltered screen: no Earnings map / Saved places tabs, no time-window or provider filters, no availability banner, no "Your map data" or "How this map works" panels. It calls `EarningsAreas.build` with `range:'all'` and `provider:'all'`, keeping the 3 jobs / 2 shifts evidence rule. `placeByPostcode()` runs when the page opens: jobs with a pickup postcode but no position get a postcode-centre `pickupLocation` through `postcodeCentresBulk` (one request, own `#area-place-status` line). The Saved places screen has a Settings back link and heading instead of tabs.
+

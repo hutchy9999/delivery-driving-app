@@ -1985,7 +1985,8 @@ let placesSort = 'visits';
 
 function renderPlaces(view) {
   view.innerHTML = `
-    ${areaTabs('places')}
+    <a class="btn link" href="#settings">← Settings</a>
+    <h2>Saved places</h2>
     ${store.platform !== 'all' ? `<p class="muted small">Collections recorded for ${esc(platformName(store.platform))}. Parking, notes and restaurant wait averages are shared.</p>` : ''}
     <div class="card">
       <label class="field"><span>Search your places</span>
@@ -1997,7 +1998,6 @@ function renderPlaces(view) {
     </div>
     <div id="place-list"></div>`;
 
-  bindAreaTabs(view);
   const search = $('#place-search');
   const show = () => {
     const q = search.value.trim().toLowerCase();
@@ -2158,7 +2158,6 @@ function renderSettings(view) {
     </label>`;
 
   view.innerHTML = `
-    <div id="traffic-settings-host"></div>
     <section class="card">
       <h2>Job workflow</h2>
       <div class="chips three workflow" role="group" aria-label="Job workflow">
@@ -2166,18 +2165,17 @@ function renderSettings(view) {
         <button type="button" data-workflow="simple" aria-pressed="${workflowMode() === 'simple'}">Simple</button>
         <button type="button" data-workflow="detailed" aria-pressed="${workflowMode() === 'detailed'}">Detailed</button>
       </div>
-      <p class="muted small">Automatic: no Confirm or Finish job taps. Check offers by screenshot during the shift; at the end, upload your Just Eat summary and your jobs, pay and waits are matched up for you (using GPS on Android). Simple: fee + miles → Confirm → Finish job, then optional location capture. Detailed adds restaurant selection, arrival and food collection timings. Applies to your next job; an accepted job keeps its workflow.</p>
+      <p class="muted small">Automatic: no Confirm or Finish taps; upload your Just Eat summary when you end the shift. Simple: Confirm, then Finish job. Detailed adds restaurant and timing steps. Applies to your next job.</p>
     </section>
     <section class="card">
       <h2>Delivery location</h2>
       <button class="btn" id="capture-setting" aria-pressed="${captureEnabled()}">${captureEnabled() ? 'On' : 'Off'} · Save location after Delivered</button>
-      <p class="muted small">Tries for up to 5 seconds while this app is visible. Stops early at estimated accuracy of 30 m or better; at the deadline a fix up to 100 m is saved and labelled approximate. Skip cancels without adding a location. Your browser asks for permission.</p>
-      <p class="muted small">Coordinates, estimated accuracy and capture time stay on this phone and are included in backups. No route tracking or address lookup. Retry only while still parked at the drop-off.</p>
+      <p class="muted small">Saves a location when you tap Delivered (up to 5 seconds). Kept on this phone and in backups.</p>
     </section>
     <section class="card">
       <h2>Delivery provider</h2>
       <nav id="platform-selector" class="platform-selector" aria-label="Delivery provider"></nav>
-      <p class="muted small">Choose the provider for your next order and delivery history. All shows the combined overview. Shift profit always includes all providers. Accepted orders keep their recorded provider.</p>
+      <p class="muted small">For new orders and history. Shift profit always includes every provider.</p>
       <form id="platform-form">
         <label class="field"><span>New platform name</span><input name="platformName" maxlength="40" placeholder="e.g. Uber Eats" autocomplete="off" required></label>
         <p id="platform-error" class="error" role="alert" hidden></p>
@@ -2187,19 +2185,19 @@ function renderSettings(view) {
     <form id="sf" class="card" novalidate>
       <h2>Car & fuel</h2>
       ${field('fuelPrice', 'Petrol price (£ per litre)', '', '0.001')}
-      ${field('mpg', 'Average MPG', '(UK MPG, as shown on your dashboard)', '0.1')}
-      ${field('maintPence', 'Maintenance (pence per mile)', '(tyres, servicing, wear. 5–10p is typical)', '0.1')}
+      ${field('mpg', 'Average MPG', '(UK)', '0.1')}
+      ${field('maintPence', 'Maintenance (pence per mile)', '(5–10p is typical)', '0.1')}
       <h2>Insurance</h2>
-      ${field('insurancePerHour', 'Insurance (£ per hour on shift)', '(pay-as-you-go, e.g. Zego)')}
+      ${field('insurancePerHour', 'Insurance (£ per hour on shift)', '')}
       <h2>Order calculator</h2>
-      ${field('goodPerHour', 'Worth taking from (£ per hour)', '(raise this as you get quicker)')}
-      ${field('okPerHour', 'Borderline from (£ per hour)', '(below this: not worth it)')}
-      ${field('townMph', 'Average town speed (mph)', '(used to estimate time when an offer only shows miles)', '1')}
-      ${field('stopMins', 'Stop time per order (minutes)', '(restaurant wait, parking and handover, for restaurants you haven\'t timed yet)', '1')}
-      ${field('handoverMins', 'Parking & handover (minutes)', '(added to a restaurant\'s average wait once you\'ve timed it)', '1')}
+      ${field('goodPerHour', 'Worth taking from (£ per hour)', '')}
+      ${field('okPerHour', 'Borderline from (£ per hour)', '')}
+      ${field('townMph', 'Average town speed (mph)', '', '1')}
+      ${field('stopMins', 'Stop time per order (minutes)', '(restaurants you haven\'t timed)', '1')}
+      ${field('handoverMins', 'Parking & handover (minutes)', '', '1')}
       <div id="derived" class="preview"></div>
       <button class="btn primary huge" type="submit">Save settings</button>
-      <p class="muted small">Changes save automatically. They only affect new shifts. Saved shifts keep the figures they were recorded with.</p>
+      <p class="muted small">Saves automatically. Only affects new shifts.</p>
     </form>
 
     <div class="card">
@@ -2207,21 +2205,22 @@ function renderSettings(view) {
       <label class="field"><span>Work area <small>(town, city or postcode area)</small></span>
         <input id="area" type="text" autocomplete="off" value="${esc(store.area.name)}" placeholder="e.g. Manchester"></label>
       <p class="muted small" id="area-status">Searches show restaurants within about 12 miles of ${esc(store.area.name)}.</p>
-      <p class="muted small">Name searches send your query and work area to Photon. Pickup postcode searches send the postcode to Postcodes.io, then its centre to Overpass to find nearby restaurants (OpenStreetMap). Saved places work offline. Your captured delivery location, shifts and notes are not sent.</p>
+      <p class="muted small">Only your search text or postcode is sent (to Photon, Postcodes.io and Overpass).</p>
+      <a class="btn" href="#places">Saved places</a>
     </div>
 
     <div class="card">
       <h2>Your data</h2>
-      <p class="muted small">Everything is stored only on this phone. Download a backup now and then. If you clear Chrome's data or uninstall, anything not backed up (shifts and places) is lost.</p>
+      <p class="muted small">Stored only on this phone. Back up now and then: uninstalling deletes everything.</p>
       <p class="small"><b>Last backup:</b> ${store.lastBackup ? `${dateLabel(store.lastBackup)} (${Math.floor(hoursSince(store.lastBackup) / 24)} days ago)` : 'never'}</p>
       <button class="btn" id="csv">Export shifts as spreadsheet (CSV)</button>
       <button class="btn" id="backup">Download backup file</button>
       <button class="btn" id="restore">Restore from backup file</button>
       <input type="file" id="file" accept=".json,application/json" hidden>
     </div>
+    <p class="center"><a class="btn link" href="privacy.html" target="_blank" rel="noopener">Privacy</a> <a class="btn link" href="terms.html" target="_blank" rel="noopener">Terms</a></p>
     <p class="muted small center" id="build-info">${esc(buildLabel())}</p>`;
 
-  TrafficSettings.render($('#traffic-settings-host'));
   renderPlatformSelector();
   $('#capture-setting').onclick = () => {
     save('sp.captureDeliveryLocation', !captureEnabled());
