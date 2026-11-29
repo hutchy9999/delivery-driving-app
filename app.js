@@ -1289,7 +1289,7 @@ function renderOffer(view) {
     </form>`;
 
   const f = $('#of');
-  let traffic=null,trafficState={status:'idle',result:null},trafficDisposed=false,addressTimer=null,expiryTimer=null;
+  let etaState=null,traffic=null,trafficState={status:'idle',result:null},trafficDisposed=false,addressTimer=null,expiryTimer=null;
   const matchedPickup=()=>simple?TrafficModel.matchPlace(store.order.offerDetails?.pickup,store.places):getPlace(store.order.placeId);
   const trafficStops=()=>TrafficModel.stops(store.settings,matchedPickup(),store.deliveries,store.order.offerDetails?.dropoffs?.length||1);
   const requestTraffic=()=>{clearTimeout(addressTimer);traffic?.begin();traffic?.addresses(store.order.offerDetails,trafficStops());};
@@ -1304,7 +1304,7 @@ function renderOffer(view) {
     if (offerScreenshotCancel) offerScreenshotCancel();
     const file = screenshot.files[0];
     if (!file) return;
-    clearTimeout(addressTimer);traffic?.begin();
+    clearTimeout(addressTimer);traffic?.begin();etaState=null;const readStarted=performance.now();
     if (!window.OfferOCR?.read) { screenshot.value=''; importStatus.textContent='The screenshot reader is unavailable. Refresh the app or enter details manually.'; return; }
     const controller = new AbortController();let done = false;
     const before = {fee:f.fee.value,miles:f.miles.value,pickup:pickupInput.value,dropoffs:dropoffInput.value};
@@ -1329,7 +1329,11 @@ function renderOffer(view) {
       setOrder({offerDetails:{source:'screenshot',importedAt:new Date().toISOString(),pickup:pickupInput.value.trim(),dropoffs:dropoffInput.value.split('\n').map(value=>value.trim()).filter(Boolean)}});
       $('#screenshot-review').hidden=false;$('#screenshot-review').open=true;update();
       traffic?.addresses(store.order.offerDetails,trafficStops());
-      importStatus.textContent='Reading complete—check fee, mileage and locations before Confirm. '+warnings.join(' ');
+      // Just Eat's own arrival times give the total job time immediately, with no GPS or network.
+      etaState=ETAModel.estimate({arrivals:result.arrivals,clocks:result.clocks,now:new Date(),handoverMins:Number(store.settings.handoverMins)||0});
+      if(!etaState)warnings.push(result.arrivals?.length>1?'Could not use the offer’s arrival times (check they are current); using the mileage estimate.':'No arrival times found; using the mileage estimate.');
+      update();
+      importStatus.textContent='Reading complete—check fee, mileage and locations before Confirm. '+warnings.join(' ')+' ('+((performance.now()-readStarted)/1000).toFixed(1)+' s)';
     }).catch(error=>{
       if(!done&&f.isConnected){importStatus.textContent='Could not read this screenshot. '+(error.message?.includes('Choose a')?error.message:'Enter the details manually or try again.');traffic?.cancel('Screenshot could not be read. Using the mileage estimate.');}
     }).finally(()=>stop());
@@ -1344,11 +1348,12 @@ function renderOffer(view) {
     const fee = parseFloat(feeText), miles = parseFloat(milesText), mins = parseFloat(minsText);
     const enabled=TrafficSettings.config().enabled;
     const route=enabled?trafficState.result:null,usingTraffic=!!route&&!(mins>0);
-    const basicTotal=enabled&&!route&&!!store.order.offerDetails?.pickup&&!(mins>0);
+    const usingEta=!!etaState&&!usingTraffic&&!(mins>0);
+    const basicTotal=enabled&&!route&&!usingEta&&!!store.order.offerDetails?.pickup&&!(mins>0);
     const stopEstimate=basicTotal?trafficStops():null;
     const basicMinutes=basicTotal?(s.townMph>0?miles/s.townMph*60:0)+stopEstimate.total:null;
-    const r = feeText !== '' && milesText !== '' && fee >= 0 && miles >= 0 ? calcOrder(s, fee, usingTraffic?route.miles:miles, usingTraffic?route.total:basicTotal?basicMinutes:mins, wait) : null;
-    if($('#offer-estimate-note'))$('#offer-estimate-note').textContent=usingTraffic?'Estimated total job time includes traffic-aware driving, collection delay and parking/handover. Profit is before tax and excludes travel after the final drop-off.':basicTotal?'Basic total-time estimate uses offer miles, configured speed, collection wait and handover allowances. Live traffic is not included.':'Estimated from mileage and your configured speed and stop allowance, before tax. Actual waiting and return travel may change the result.';
+    const r = feeText !== '' && milesText !== '' && fee >= 0 && miles >= 0 ? calcOrder(s, fee, usingTraffic?route.miles:miles, usingTraffic?route.total:usingEta?etaState.minutes:basicTotal?basicMinutes:mins, wait) : null;
+    if($('#offer-estimate-note'))$('#offer-estimate-note').textContent=usingEta?`Total job time from Just Eat’s arrival times: ${num(etaState.toFirst)} min to the first stop + ${num(etaState.span)} min to the last drop-off (${etaState.lastLabel}) + ${num(etaState.handover)} min parking/handover (${etaState.source==='screenshot'?'measured from the screenshot’s clock':'measured from this phone’s clock'}). Profit is before tax and excludes travel after the final drop-off.`:usingTraffic?'Estimated total job time includes traffic-aware driving, collection delay and parking/handover. Profit is before tax and excludes travel after the final drop-off.':basicTotal?'Basic total-time estimate uses offer miles, configured speed, collection wait and handover allowances. Live traffic is not included.':'Estimated from mileage and your configured speed and stop allowance, before tax. Actual waiting and return travel may change the result.';
     const trafficHost=$('#offer-traffic');trafficHost.hidden=!TrafficSettings.config().enabled;
     if(!trafficHost.hidden){
       const waitDescription=route?(route.stops.learned?`lifetime average of ${route.stops.samples} recorded waits at ${esc(route.stops.placeName)}`:`Settings default · ${route.stops.samples} recorded waits; needs 3`):'';
@@ -1367,15 +1372,15 @@ function renderOffer(view) {
       : `${num(s.stopMins)} min stops`;
     $('#order-result').innerHTML = `
       <div class="offer-verdict ${r.grade}">
-        <div class="offer-verdict-heading"><div class="offer-rate">${money(r.hourly)}<small>${usingTraffic||basicTotal?'/hr effective profit':'/hr profit'}</small></div>
+        <div class="offer-verdict-heading"><div class="offer-rate">${money(r.hourly)}<small>${usingTraffic||basicTotal||usingEta?'/hr effective profit':'/hr profit'}</small></div>
         <div class="verdict"><span class="verdict-icon" aria-hidden="true">${icon}</span>${word}</div></div>
         <div class="row3">
           <div><b>${money(r.profit)}</b><small>profit</small></div>
           <div><b>${money(r.costs)}</b><small>costs</small></div>
-          <div><b id="offer-total-time">${Math.round(r.mins)} min</b><small>${usingTraffic ? 'total job time (est.)' : basicTotal ? 'total time (basic)' : r.estimated ? 'estimated' : 'from offer'}</small></div>
+          <div><b id="offer-total-time">${Math.round(r.mins)} min</b><small>${usingEta ? 'total time (Just Eat ETAs)' : usingTraffic ? 'total job time (est.)' : basicTotal ? 'total time (basic)' : r.estimated ? 'estimated' : 'from offer'}</small></div>
         </div>
       </div>`;
-    if ($('#offer-calculation')) $('#offer-calculation').innerHTML = `${usingTraffic?'Uses traffic-aware driving + collection and handover estimates. Route mileage replaces offer miles in this preview; it is not added twice. ':r.estimated ? `Time estimated: ${num(miles)} mi at ${num(s.townMph)} mph + ${stops}. ` : 'Uses the entered offer time. '}Worth taking from ${money(s.goodPerHour)}/hr, borderline from ${money(s.okPerHour)}/hr`;
+    if ($('#offer-calculation')) $('#offer-calculation').innerHTML = `${usingEta?'Uses Just Eat’s arrival times for every stop, plus your handover allowance. Offer miles are used for costs. ':usingTraffic?'Uses traffic-aware driving + collection and handover estimates. Route mileage replaces offer miles in this preview; it is not added twice. ':r.estimated ? `Time estimated: ${num(miles)} mi at ${num(s.townMph)} mph + ${stops}. ` : 'Uses the entered offer time. '}Worth taking from ${money(s.goodPerHour)}/hr, borderline from ${money(s.okPerHour)}/hr`;
   };
 
   const showPlace = () => {
@@ -1432,6 +1437,7 @@ function renderOffer(view) {
   document.addEventListener('visibilitychange',visibility);
   disposeOfferTraffic=()=>{trafficDisposed=true;clearTimeout(addressTimer);clearTimeout(expiryTimer);document.removeEventListener('visibilitychange',visibility);traffic.cancel();};
   OfferTraffic.preload();
+  if(!store.order.acceptedAt)setTimeout(()=>window.OfferOCR?.prepare?.()?.catch(()=>{}),400);
   update();
   if (store.order.fee === '') f.fee.focus();
 }

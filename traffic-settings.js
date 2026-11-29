@@ -2,13 +2,16 @@
 
 // Device-only connection settings; deliberately excluded from normal backups.
 const TrafficSettings = (() => {
+  // Just Eat's arrival times are now the default estimate, so Google traffic is off unless chosen again in Settings.
+  // One-time switch-off for devices that had it enabled earlier; the saved key is kept so it can be turned back on.
+  try{if(localStorage.getItem('sp.etaDefault')!=='1'){localStorage.setItem('sp.trafficEnabled','false');localStorage.setItem('sp.etaDefault','1');}}catch{}
   function read(key,fallback){try{return JSON.parse(localStorage.getItem(key))??fallback;}catch{return fallback;}}
   const config=()=>({key:read('sp.googleRoutesKey',''),enabled:read('sp.trafficEnabled',false)===true});
   const month=()=>new Intl.DateTimeFormat('en-US',{timeZone:'America/Los_Angeles',year:'numeric',month:'2-digit'}).format(new Date());
   function usage(){const saved=read('sp.trafficUsage',{});return {month:month(),count:saved.month===month()&&Number.isInteger(saved.count)&&saved.count>=0?saved.count:0,limit:4500};}
   function render(host){
     const current=config(),used=usage();
-    host.innerHTML=`<section class="card"><h2>Live traffic estimates</h2>
+    host.innerHTML=`<section class="card"><h2>Live traffic estimates <small>(optional, off by default)</small></h2><p class="muted small">Offers are normally timed from Just Eat’s own arrival times in the screenshot, which is instant and needs no location or Google key. Turn this on only if you also want a Google traffic-based estimate, which takes longer.</p>
       <form id="traffic-settings-form"><label class="field"><span>Google browser API key</span><input id="traffic-key" type="password" autocomplete="off" spellcheck="false" maxlength="200" value="${esc(current.key)}" aria-describedby="traffic-key-help"></label>
       <p class="muted small" id="traffic-key-help">Restrict this browser key to https://hutchy9999.github.io/* and allow Routes API + Maps JavaScript API. Stored on this device only; excluded from backups and GitHub.</p>
       <p class="small">When enabled, uploading an offer requests a fresh foreground GPS position and sends it with pickup/drop-off postcodes to Google Maps for driving times. The screenshot is read locally and is not sent to Google. No background tracking.</p>

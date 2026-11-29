@@ -16,7 +16,7 @@ const assert=require('node:assert/strict');const {chromium}=require('playwright'
   const t0=performance.now();const details=await OfferOCR.read(file,{});return {details,secs:(performance.now()-t0)/1000};});
  assert.equal(result.details.fee,4.64);assert.equal(result.details.miles,1.9);
  assert.match(result.details.pickup,/Example Burgers/);assert.match(result.details.pickup,/M11 1DA/);
- assert.equal(result.details.dropoffs.length,1);assert.match(result.details.dropoffs[0],/M18 8QB/);
+ assert.deepEqual(result.details.arrivals,[18*60+27,18*60+41],'arrival times read exactly');assert.equal(result.details.dropoffs.length,1);assert.match(result.details.dropoffs[0],/M18 8QB/);
  assert.ok(result.secs<15,'reading took '+result.secs+'s');
  assert.deepEqual(external,[],'OCR engine and language data load from this site, not a CDN');
  assert.deepEqual(errors,[]);console.log('Offer OCR engine passed: bundled engine read a dark-theme Just Eat-style offer in '+result.secs.toFixed(1)+'s with no external downloads.');
