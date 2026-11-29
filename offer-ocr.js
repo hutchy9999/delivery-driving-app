@@ -81,11 +81,24 @@
     clearTimeout(idleTimer);const pending=workerPromise;workerPromise=null;
     pending?.then(worker=>worker.terminate()).catch(()=>{});
   }
+  // Starting the engine is tried twice: normally, then (if it has not come up within 12 s or fails) with the plainest
+  // setup: the worker loaded straight from its file and the non-SIMD core. Some phone WebViews stall on the first route.
+  function attempt(engine, extra, limit) {
+    const made = engine.createWorker('eng',1,{workerPath:base()+'/worker.min.js',corePath:base(),langPath:base()+'/lang',...extra,
+      errorHandler:error=>{lastStage='error: '+String(error?.message||error).slice(0,60);},
+      logger:message=>{
+        if(message.status!=='recognizing text'){lastStage=String(message.status||'').slice(0,40);const words={'loading tesseract core':'engine','initializing tesseract':'engine','loaded tesseract core':'engine','initialized tesseract':'engine','loading language traineddata':'language data','loaded language traineddata':'language data','initializing api':'language data','initialized api':'language data'};if(words[message.status])progress('Loading reader… '+words[message.status]+(message.progress>0&&message.progress<1?' '+Math.round(message.progress*100)+'%':''),{stage:'load'});}
+        if(message.status==='recognizing text'){const percent=Math.round(message.progress*100);progress('Reading screenshot… '+percent+'%',{stage:'read',percent});}}});
+    let timer;
+    const late=new Promise((_,reject)=>{timer=setTimeout(()=>{reject(new Error('Reader start timed out'));made.then(worker=>worker.terminate()).catch(()=>{});},limit);});
+    return Promise.race([made,late]).finally(()=>clearTimeout(timer));
+  }
   function prepare() {
     if (!workerPromise) {
-      const created=loadLibrary().then(engine=>engine.createWorker('eng',1,{workerPath:base()+'/worker.min.js',corePath:base(),langPath:base()+'/lang',
-        errorHandler:error=>{lastStage='error: '+String(error?.message||error).slice(0,60);},
-        logger:message=>{if(message.status!=='recognizing text'){lastStage=String(message.status||'').slice(0,40);const words={'loading tesseract core':'engine','initializing tesseract':'engine','loaded tesseract core':'engine','initialized tesseract':'engine','loading language traineddata':'language data','loaded language traineddata':'language data','initializing api':'language data','initialized api':'language data'};if(words[message.status])progress('Loading reader… '+words[message.status]+(message.progress>0&&message.progress<1?' '+Math.round(message.progress*100)+'%':''),{stage:'load'});}if(message.status==='recognizing text'){const percent=Math.round(message.progress*100);progress('Reading screenshot… '+percent+'%',{stage:'read',percent});}}})).then(async worker=>{
+      const created=loadLibrary().then(engine=>attempt(engine,{},12000).catch(()=>{
+        root.Diagnostics?.record?.('ocr_retry',{stage:stage()});progress('Loading reader… trying again',{stage:'load'});
+        return attempt(engine,{workerBlobURL:false,corePath:base()+'/tesseract-core-lstm.wasm.js'},45000);
+      })).then(async worker=>{
         // Sparse-text mode finds text scattered over an app screen (map, big fee, address lists) better than document layout analysis.
         await worker.setParameters({tessedit_pageseg_mode:'11'});return worker;});
       workerPromise=created;created.catch(()=>{if(workerPromise===created)workerPromise=null;});
