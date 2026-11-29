@@ -1291,7 +1291,6 @@ function renderOffer(view) {
         </ol>
         <div class="upload-bar" id="upload-bar" role="progressbar" aria-label="Reading the screenshot" aria-valuemin="0" aria-valuemax="100" hidden><span id="upload-bar-fill"></span></div>
         <p class="upload-status small" id="screenshot-status" role="status">Read on this phone. The image is never uploaded or saved.</p>
-        <div class="upload-summary" id="upload-summary" aria-live="polite"></div>
         <button class="btn link" id="cancel-screenshot" type="button" hidden>Cancel</button>
         <details class="manual-entry" id="manual-entry"${simple ? ' hidden' : ' open'}><summary>Type the fee and miles</summary>
           <div class="pair">
@@ -1301,18 +1300,14 @@ function renderOffer(view) {
               <input name="miles" type="number" inputmode="decimal" step="0.1" min="0" placeholder="e.g. 2.5" value="${esc(o.miles)}"></label>
           </div>
         </details>
-        <details class="net-details screenshot-review" id="screenshot-review"${o.offerDetails ? ' open' : ' hidden'}><summary>Check extracted locations</summary>
-          <label class="field"><span>Pickup name and address</span><textarea id="screenshot-pickup" rows="2" maxlength="600">${esc(o.offerDetails?.pickup || '')}</textarea></label>
-          <label class="field"><span>Drop-offs <small>(one address per line)</small></span><textarea id="screenshot-dropoffs" rows="3" maxlength="2400">${esc((o.offerDetails?.dropoffs || []).join('\n'))}</textarea></label>
-          <p class="muted small">Check these before Confirm. Blank or uncertain fields can be left out. Locations are stored as text, not verified map positions.</p>
-        </details>
       </section>
       <div id="order-result" class="offer-preview" aria-live="polite"></div>
+      <p class="offer-warning small" id="offer-warning" role="status" hidden></p>
       <section id="offer-traffic" class="traffic-status" aria-label="Traffic estimate" hidden></section>
       ${simple ? '' : '<div id="offer-place"></div>'}
       <p class="error" id="offer-error" role="alert" hidden></p>
       <button class="btn primary huge" type="button" id="take">${simple ? 'Confirm' : 'Picked up'}</button>
-      ${simple ? '<p class="muted small" id="offer-estimate-note">Estimated from mileage and your configured speed and stop allowance, before tax. Actual waiting and return travel may change the result.</p>' : `<details class="offer-extra"${o.mins !== '' ? ' open' : ''}><summary>Offer time & calculation</summary>
+      ${simple ? '<details class="offer-how" id="offer-how"><summary>How this is worked out</summary><p class="small" id="offer-profit-costs"></p><p class="muted small" id="offer-estimate-note">Estimated from mileage and your configured speed and stop allowance, before tax. Actual waiting and return travel may change the result.</p></details>' : `<details class="offer-extra"${o.mins !== '' ? ' open' : ''}><summary>Offer time & calculation</summary>
         <label class="field"><span>Minutes <small>(optional, if the offer shows a time)</small></span>
           <input name="mins" type="number" inputmode="numeric" min="0" placeholder="Leave blank to estimate" value="${esc(o.mins)}"></label>
         <p class="muted small" id="offer-calculation"></p>
@@ -1326,7 +1321,6 @@ function renderOffer(view) {
   const trafficStops=()=>TrafficModel.stops(store.settings,matchedPickup(),store.deliveries,store.order.offerDetails?.dropoffs?.length||1);
   const requestTraffic=()=>{clearTimeout(addressTimer);traffic?.begin();traffic?.addresses(store.order.offerDetails,trafficStops());};
   const screenshot = $('#offer-screenshot'), importStatus = $('#screenshot-status'), cancelScreenshot = $('#cancel-screenshot');
-  const pickupInput = $('#screenshot-pickup'), dropoffInput = $('#screenshot-dropoffs');
   // Upload card: idle -> working (reader ready -> reading N% -> rate) -> done / error. Typing the fee and miles is only offered when reading fails.
   const upload = $('#upload-card'), uploadSteps = $('#upload-steps'), uploadBar = $('#upload-bar'), uploadFill = $('#upload-bar-fill'), uploadBtn = $('#upload-btn');
   let uploadStage = 'load';
@@ -1347,13 +1341,8 @@ function renderOffer(view) {
       else { uploadBar.removeAttribute('aria-valuenow'); uploadFill.style.width = ''; $('#read-percent').textContent = ''; }
     } else if (state === 'done') { markSteps('rate'); uploadSteps.querySelector('[data-step="rate"]').className = 'done'; $('#read-percent').textContent = ''; }
     else if (state === 'error') { markSteps(uploadStage, true); $('#read-percent').textContent = ''; }
-    uploadBtn.textContent = state === 'idle' ? 'Choose offer screenshot' : state === 'working' ? 'Choose a different screenshot' : 'Choose another screenshot';
+    uploadBtn.textContent = state === 'idle' ? 'Choose offer screenshot' : state === 'working' ? 'Choose a different screenshot' : state === 'done' ? 'New screenshot' : 'Choose another screenshot';
   };
-  const saveLocations = () => {
-    setOrder({offerDetails:{...store.order.offerDetails,pickup:pickupInput.value.trim(),dropoffs:dropoffInput.value.split('\n').map(value=>value.trim()).filter(Boolean)}});
-    if(TrafficSettings.config().enabled){traffic?.cancel('Addresses changed. Updating traffic…');clearTimeout(addressTimer);addressTimer=setTimeout(requestTraffic,1000);}
-  };
-  pickupInput.oninput = saveLocations; dropoffInput.oninput = saveLocations;
   screenshot.onchange = () => {
     if (offerScreenshotCancel) offerScreenshotCancel();
     const file = screenshot.files[0];
@@ -1361,7 +1350,7 @@ function renderOffer(view) {
     clearTimeout(addressTimer);traffic?.begin();etaState=null;const readStarted=performance.now();
     if (!window.OfferOCR?.read) { screenshot.value=''; setUpload('error'); showManual(); importStatus.textContent='The screenshot reader is unavailable. Refresh the app, or type the fee and miles.'; return; }
     const controller = new AbortController();let done = false;
-    const before = {fee:f.fee.value,miles:f.miles.value,pickup:pickupInput.value,dropoffs:dropoffInput.value};
+    const before = {fee:f.fee.value,miles:f.miles.value};
     const stop = (message, state = 'error') => {
       if (done) return;done = true;controller.abort();clearTimeout(deadline);screenshot.value='';cancelScreenshot.hidden=true;
       if (message && f.isConnected) { importStatus.textContent=message; setUpload(state); if (state === 'error') showManual(); }
@@ -1370,7 +1359,7 @@ function renderOffer(view) {
     const deadline = setTimeout(()=>stop('Reading reached the 30-second limit. Try again, or type the fee and miles.'),30000);
     offerScreenshotCancel=()=>stop();
     cancelScreenshot.hidden=false;cancelScreenshot.onclick=()=>stop('Reading stopped. Choose a screenshot to try again.','idle');
-    setUpload('working',{stage:'load'});importStatus.textContent='Starting the reader…';
+    setUpload('working',{stage:'load'});importStatus.textContent='Starting the reader…';$('#offer-warning').hidden=true;
     OfferOCR.read(file,{signal:controller.signal,onProgress:(message,info)=>{if(!done&&f.isConnected){importStatus.textContent=message;setUpload('working',info);}}}).then(result=>{
       if(done || !f.isConnected || store.order.acceptedAt || store.order.step !== 'offer') return;
       const warnings=[...result.warnings];
@@ -1378,10 +1367,8 @@ function renderOffer(view) {
         if(result[key] !== null && f[key].value === before[key]) f[key].value=String(result[key]);
         else if(f[key].value !== before[key]) warnings.push('Your edited '+key+' was kept.');
       }
-      if(pickupInput.value === before.pickup)pickupInput.value=result.pickup;
-      if(dropoffInput.value === before.dropoffs)dropoffInput.value=result.dropoffs.join('\n');
-      setOrder({offerDetails:{source:'screenshot',importedAt:new Date().toISOString(),pickup:pickupInput.value.trim(),dropoffs:dropoffInput.value.split('\n').map(value=>value.trim()).filter(Boolean)}});
-      $('#screenshot-review').hidden=false;$('#screenshot-review').open=true;update();
+      setOrder({offerDetails:{source:'screenshot',importedAt:new Date().toISOString(),pickup:result.pickup.trim(),dropoffs:result.dropoffs.map(value=>value.trim()).filter(Boolean)}});
+      update();
       traffic?.addresses(store.order.offerDetails,trafficStops());
       // Just Eat's own arrival times give the total job time immediately, with no GPS or network.
       const readAt=new Date();
@@ -1394,7 +1381,10 @@ function renderOffer(view) {
       if(window.NativeTracking)pickupCentreFor(store.order.offerDetails); // warm the pickup-target lookup for Confirm
       if(!etaState)warnings.push(result.arrivals?.length>1?'Could not use the offer’s arrival times (check they are current); using the mileage estimate.':'No arrival times found; using the mileage estimate.');
       update();
-      importStatus.textContent='Reading complete—check fee, mileage and locations before Confirm. '+warnings.join(' ')+' ('+((performance.now()-readStarted)/1000).toFixed(1)+' s)';
+      importStatus.textContent='Reading complete—read in '+((performance.now()-readStarted)/1000).toFixed(1)+' s';
+      // Only warnings that affect the rate are worth showing; address wording can't be edited here.
+      const important=warnings.filter(w=>/payment|distance|arrival|Text quality/i.test(w));
+      $('#offer-warning').textContent=important.join(' ');$('#offer-warning').hidden=!important.length;
       setUpload('done');
       if(result.fee===null||result.miles===null)showManual(); // couldn't find one of them (e.g. hidden by a notification): offer typing it
     }).catch(error=>{
@@ -1409,9 +1399,6 @@ function renderOffer(view) {
     const place = simple ? (TrafficSettings.config().enabled?matchedPickup():null) : getPlace(placeId);
     const wait = place ? avgWait(place) : null;
     const fee = parseFloat(feeText), miles = parseFloat(milesText), mins = parseFloat(minsText);
-    // Two fixed slots (a dash until filled) so the Confirm button never moves when a screenshot is read.
-    const slot = (known, value, label) => `<div${known ? '' : ' class="empty"'}><b>${known ? value : '–'}</b><small>${label}</small></div>`;
-    $('#upload-summary').innerHTML = slot(feeText !== '' && fee >= 0, money(fee), 'fee') + slot(milesText !== '' && miles >= 0, num(miles) + ' mi', 'distance');
     const enabled=TrafficSettings.config().enabled;
     const route=enabled?trafficState.result:null,usingTraffic=!!route&&!(mins>0);
     const usingEta=!!etaState&&!usingTraffic&&!(mins>0);
@@ -1446,15 +1433,12 @@ function renderOffer(view) {
     if (!waitLines.length && (pickupLines.length || placeId)) waitLines.push(pickupLines.length > 1 ? 'No wait history for these pickups yet' : 'No wait history for this pickup yet');
     $('#order-result').innerHTML = `
       <div class="offer-verdict ${r.grade}">
-        <div class="offer-verdict-heading"><div class="offer-rate">${money(r.hourly)}<small>${usingTraffic||basicTotal||usingEta?'/hr effective profit':'/hr profit'}</small></div>
-        <div class="verdict"><span class="verdict-icon" aria-hidden="true">${icon}</span>${word}</div></div>
-        <div class="row3">
-          <div><b>${money(r.profit)}</b><small>profit</small></div>
-          <div><b>${money(r.costs)}</b><small>costs</small></div>
-          <div><b id="offer-total-time">${Math.round(r.mins)} min</b><small>${usingEta ? 'total time (Just Eat ETAs)' : usingTraffic ? 'total job time (est.)' : basicTotal ? 'total time (basic)' : r.estimated ? 'estimated' : 'from offer'}</small></div>
-        </div>
+        <p class="offer-meta">${money(fee)} offer · <b id="offer-total-time">${Math.round(r.mins)} min</b> <span>${usingEta ? 'total time (Just Eat ETAs)' : usingTraffic ? 'total job time (est.)' : basicTotal ? 'total time (basic)' : r.estimated ? 'estimated' : 'from offer'}</span></p>
+        <div class="offer-rate">${money(r.hourly)}<small>${usingTraffic||basicTotal||usingEta?'/hr effective profit':'/hr profit'}</small></div>
+        <div class="verdict"><span class="verdict-icon" aria-hidden="true">${icon}</span>${word}</div>
         ${waitLines.length ? `<p class="offer-wait small" id="offer-wait">${waitLines.join('<br>')}</p>` : ''}
       </div>`;
+    if ($('#offer-profit-costs')) $('#offer-profit-costs').textContent = `Profit ${money(r.profit)} after ${money(r.costs)} of fuel, maintenance and insurance.`;
     if ($('#offer-calculation')) $('#offer-calculation').innerHTML = `${usingEta?'Uses Just Eat’s arrival times for every stop, plus your handover allowance. Offer miles are used for costs. ':usingTraffic?'Uses traffic-aware driving + collection and handover estimates. Route mileage replaces offer miles in this preview; it is not added twice. ':r.estimated ? `Time estimated: ${num(miles)} mi at ${num(s.townMph)} mph + ${stops}. ` : 'Uses the entered offer time. '}Worth taking from ${money(s.goodPerHour)}/hr, borderline from ${money(s.okPerHour)}/hr`;
   };
 
