@@ -18,6 +18,7 @@ async function verifyTargetRecovery(){
 (async()=>{await verifyTargetRecovery();const browser=await chromium.launch();try{
  const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:'block'});
  await context.route('**/*',r=>new URL(r.request().url()).hostname==='localhost'?r.continue():r.abort());
+ const postcodeRequests=[];await context.route('https://api.postcodes.io/**',route=>{postcodeRequests.push(route.request().url());return route.fulfill({contentType:'application/json',body:JSON.stringify({status:200,result:{latitude:53.51,longitude:-2.31}})});});
  await context.route(base,async route=>{const response=await route.fetch();await route.fulfill({response,body:(await response.text()).replace('<script src="app.js"></script>','<script src="native-tracking.js"></script><script src="app.js"></script>')});});
  await context.addInitScript(()=>{
    window.nativeCalls=[];window.nativeState={};window.nativeEvents=[];window.fileSaved=true;
@@ -41,6 +42,20 @@ async function verifyTargetRecovery(){
  await page.evaluate(async()=>{nativeEvents=[{id:'event-one',kind:'collection-stop',jobId:store.order.id,arrived:Date.now(),departed:Date.now()+360000,minutes:6,lat:53.48,lng:-2.25,accuracy:15,samples:36,eligible:true}];await NativeTracking.sync();});assert.equal(await page.evaluate(()=>store.places[0].waits.length),1,'event deduplicated');
  await page.evaluate(()=>{save('sp.captureDeliveryLocation',false);});await page.click('#delivered');await page.locator('#take').waitFor();
  assert.equal(await page.evaluate(()=>store.deliveries[0].collectionStop.minutes),6);assert.equal(await page.evaluate(()=>deliveryWaitMinutes({...store.deliveries[0],manualWaitMins:12})),12,'manual correction wins');
+ // Unknown restaurant, no saved location, no Google route: the pickup postcode's centre becomes an approximate native target.
+ assert.equal(postcodeRequests.length,0,'a saved place needs no postcode lookup');
+ await page.evaluate(()=>{store.order={...EMPTY_ORDER,fee:'8',miles:'2',offerDetails:{pickup:'Unknown Cafe, M5 3AB',dropoffs:[]}};});
+ await page.goto(base+'#home');await page.goto(base+'#order');await page.click('#take');
+ await page.waitForFunction(()=>nativeCalls.some(c=>c[0]==='job'&&c[1].job.lat===53.51&&c[1].job.lng===-2.31));
+ assert.equal(await page.evaluate(()=>nativeCalls.filter(c=>c[0]==='job'&&c[1].job.lat===53.51).at(-1)[1].job.precise),false,'postcode centre is an approximate target');
+ assert.deepEqual(postcodeRequests.map(u=>decodeURIComponent(u.split('/postcodes/')[1])),['M5 3AB'],'only the pickup postcode is sent');
+ await page.click('#cancel-delivery');await page.locator('#take').waitFor();
+ // Lookup failure leaves tracking running with no target (nothing breaks).
+ await context.route('https://api.postcodes.io/**',route=>route.abort());
+ await page.evaluate(()=>{store.order={...EMPTY_ORDER,fee:'8',miles:'2',offerDetails:{pickup:'Other Cafe, M6 4CD',dropoffs:[]}};});
+ await page.goto(base+'#home');await page.goto(base+'#order');await page.click('#take');await page.locator('#delivered').waitFor();
+ assert.equal(await page.evaluate(()=>nativeCalls.some(c=>c[0]==='job'&&c[1].job.id===store.order.id&&Number.isFinite(c[1].job.lat))),false,'no target when the lookup fails');
+ await page.click('#cancel-delivery');await page.locator('#take').waitFor();
  await page.evaluate(async()=>{nativeState.paused=true;nativeState.running=false;});let starts=await page.evaluate(()=>nativeCalls.filter(c=>c[0]==='start').length);await page.evaluate(()=>NativeTracking.sync());assert.equal(await page.evaluate(()=>nativeCalls.filter(c=>c[0]==='start').length),starts,'notification pause respected');
  await page.goto(base+'#settings');await page.locator('#native-resume').waitFor();await page.click('#native-resume');await page.waitForFunction(()=>nativeState.running===true);
  await page.evaluate(()=>{fileSaved=false;});await page.click('#backup');assert.equal(await page.evaluate(()=>store.lastBackup),null,'cancelled native picker does not claim backup saved');

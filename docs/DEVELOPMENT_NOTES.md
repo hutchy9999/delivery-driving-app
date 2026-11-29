@@ -336,3 +336,10 @@ James wanted a verdict within ~5 s of uploading a screenshot, so Google traffic 
 ## Simpler Shift page (Nov 2026)
 
 At James's request the Shift (home) page no longer shows the profit graph, the "Explore earnings map" link or the "Add a past shift" link; Net earnings today is the first card. Areas is a tab and History still has "+ Add a past shift". The Net earnings card refreshes itself every 15 s during a shift (`refreshNet`) because it used to refresh through the graph. The chart code (`chartCard`, `profitChartModel`) is left in `app.js` unused by this page in case the graph returns. Tests `charts.js`, `functional.js`, `usability.js` and `mobile.js` were updated to match.
+
+## Pickup target without Google, and learning Just Eat's ETA error (Nov 2026)
+
+- Turning Google traffic off by default removed the only source of a pickup target for restaurants with no saved location, so Android collection-stop detection silently stopped for new venues. `postcodeCentre()` (Postcodes.io, postcode only, in-memory cache, 8 s timeout, failures not cached) now supplies an approximate target at Confirm (and is warmed when the screenshot is read). Precedence: saved place/spot > Google route end (if enabled) > postcode centre. It is sent to the native service through the existing `NativeTracking.offer`, so the native detector treats it as approximate. A failed lookup just means no target.
+- At Confirm the unadjusted ETA prediction is stored on the job as `etaPrediction {base, shown, at, source}` (`at` = the screenshot time, so the comparison starts where Just Eat's estimate started). `ETAModel.learnedOffset` compares `base` with the time from `at` to Finish for the last 30 jobs, ignoring jobs under 3 min or over 180 min (or over 3x+30 min of the prediction); with at least 5 usable jobs it adds the median shortfall (capped at -5..+25 min) to new estimates and says so in the estimate note. Using the median and the unadjusted base avoids outliers and a feedback loop. Finish is a tap, so tap lag is learned as part of the offset.
+- Not yet used: restaurant-specific waits, two-pickup offers measured separately, and time-of-day effects.
+

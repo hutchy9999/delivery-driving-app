@@ -1,4 +1,4 @@
-const assert=require('node:assert/strict');const {estimate,clockLabel}=require('../eta-model');
+const assert=require('node:assert/strict');const {estimate,clockLabel,timeAt,learnedOffset}=require('../eta-model');
 const at=(h,m,s=0)=>new Date(2026,10,29,h,m,s);
 // Real-structure offer: arrivals 6:27, 6:41 PM; screenshot clock 18:21.
 let r=estimate({arrivals:[1107,1121],clocks:[1101,49],now:at(18,22),handoverMins:3});
@@ -16,4 +16,16 @@ assert.equal(estimate({arrivals:[1038,1045],clocks:[],now:at(9,0)}),null,'old sc
 assert.equal(estimate({arrivals:[1038,1045],clocks:[],now:at(18,30)}),null,'ETAs long past');
 assert.equal(estimate({arrivals:[],now:at(9,0)}),null);
 assert.equal(clockLabel(0),'12:00 AM');assert.equal(clockLabel(12*60+5),'12:05 PM');assert.equal(clockLabel(1107),'6:27 PM');
+// Reference moment for recording when a prediction was made.
+assert.equal(+timeAt(18*60+21,at(18,22)),+at(18,21),'screenshot clock maps to today');assert.equal(+timeAt(23*60+58,at(0,3)),+at(0,3)-5*60000,'late-evening reference seen just after midnight is yesterday');
+assert.equal(estimate({arrivals:[1107,1121],clocks:[1101],now:at(18,22)}).ref,1101);
+// Learned correction: needs 5 finished jobs; uses the median shortfall; ignores forgotten Finish taps.
+const job=(base,actual,i=0)=>({etaPrediction:{base,at:new Date(2026,10,29,10,i*40).toISOString()},completedAt:new Date(2026,10,29,10,i*40,0,actual*60000).toISOString()});
+assert.equal(learnedOffset([job(20,26,0),job(20,26,1),job(20,26,2),job(20,26,3)]),null,'four jobs are not enough');
+let learn=learnedOffset([0,1,2,3,4].map(i=>job(20,[26,25,27,26,40][i],i)));assert.equal(learn.samples,5);assert.equal(learn.offset,6,'median of +6,+5,+7,+6,+20 (not the mean)');
+learn=learnedOffset([0,1,2,3,4,5].map(i=>job(20,i===5?400:26,i)));assert.equal(learn.samples,5,'a job that was never finished is ignored');
+assert.equal(learnedOffset([0,1,2,3,4].map(i=>job(20,1+0.4*i,i)))?.offset,undefined,'jobs finished in under 3 minutes are ignored, so no estimate');
+assert.equal(learnedOffset([0,1,2,3,4].map(i=>job(10,60,i))).offset,25,'offset is capped');
+assert.equal(learnedOffset([0,1,2,3,4].map(i=>job(30,12,i))).offset,-5,'and can only trim a limited amount');
+assert.equal(learnedOffset([{},{etaPrediction:{base:0}},null,undefined,{etaPrediction:{base:20,at:'x'},completedAt:'y'}]),null,'bad records are ignored');
 console.log('ETA model passed: arrival-time totals, screenshot/phone reference, late upload, midnight, handover and untrusted-time fallbacks.');

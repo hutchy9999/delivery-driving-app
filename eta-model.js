@@ -34,8 +34,38 @@ const ETAModel = (() => {
     const minutes = toFirst + span + handover;
     if (!(minutes > 0) || minutes > 360) return null;
     return { minutes, toFirst, span, handover, stops: times.length, firstLabel: clockLabel(first), lastLabel: clockLabel(last),
-      source: fromScreenshot !== undefined ? 'screenshot' : 'phone' };
+      ref: wrap(ref), source: fromScreenshot !== undefined ? 'screenshot' : 'phone' };
   }
-  return { estimate, clockLabel };
+
+  // The moment (ms since epoch) that a minutes-after-midnight reference means, taking the day nearest to `now`.
+  function timeAt(refMinutes, now = new Date()) {
+    const midnight = new Date(now); midnight.setHours(0, 0, 0, 0);
+    let t = +midnight + refMinutes * 60000;
+    if (t > +now + 12 * 3600000) t -= 86400000; else if (t < +now - 12 * 3600000) t += 86400000;
+    return t;
+  }
+
+  // Just Eat's times tend to be optimistic (they don't know the kitchen). Each accepted job records the ETA-based prediction
+  // (etaPrediction.base, made at etaPrediction.at); once enough jobs are finished, the typical shortfall is added to new estimates.
+  const LEARN_MIN_JOBS = 5, LEARN_RECENT = 30, LEARN_MIN = -5, LEARN_MAX = 25;
+  function learnedOffset(deliveries) {
+    const errors = [];
+    for (const d of Array.isArray(deliveries) ? deliveries : []) {
+      const p = d && d.etaPrediction;
+      if (!p || !(p.base > 0)) continue;
+      const start = +new Date(p.at), end = +new Date(d.completedAt);
+      if (!Number.isFinite(start) || !Number.isFinite(end)) continue;
+      const actual = (end - start) / 60000;
+      // Skip jobs where Finish was forgotten (very long) or tapped immediately (very short).
+      if (actual < 3 || actual > 180 || actual > p.base * 3 + 30) continue;
+      errors.push(actual - p.base);
+    }
+    const recent = errors.slice(-LEARN_RECENT);
+    if (recent.length < LEARN_MIN_JOBS) return null;
+    const sorted = [...recent].sort((a, b) => a - b), mid = Math.floor(sorted.length / 2);
+    const median = sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+    return { offset: Math.min(LEARN_MAX, Math.max(LEARN_MIN, Math.round(median * 2) / 2)), samples: recent.length };
+  }
+  return { estimate, clockLabel, timeAt, learnedOffset };
 })();
 if (typeof module !== 'undefined') module.exports = ETAModel;

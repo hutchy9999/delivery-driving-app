@@ -1069,6 +1069,23 @@ function fullPostcode(value) {
   const compact = value.toUpperCase().replace(/\s/g, '');
   return /^(GIR0AA|[A-Z]{1,2}\d[A-Z\d]?\d[A-Z]{2})$/.test(compact) ? compact.slice(0, -3) + ' ' + compact.slice(-3) : null;
 }
+// Centre point of a full UK postcode (Postcodes.io; the postcode is the only thing sent). Used as an approximate pickup
+// target for the Android stop detector when the restaurant has no saved location. Failures are not cached.
+const postcodeCentres = new Map();
+function postcodeCentre(postcode) {
+  if (!postcode) return Promise.resolve(null);
+  if (!postcodeCentres.has(postcode)) {
+    const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 8000);
+    postcodeCentres.set(postcode, fetch('https://api.postcodes.io/postcodes/' + encodeURIComponent(postcode), { signal: controller.signal })
+      .then(async (response) => {
+        const point = response.ok ? (await response.json()).result : null;
+        return point && Number.isFinite(point.latitude) && Number.isFinite(point.longitude) ? { lat: point.latitude, lng: point.longitude } : null;
+      }).catch(() => null).then((point) => { clearTimeout(timer); if (!point) postcodeCentres.delete(postcode); return point; }));
+  }
+  return postcodeCentres.get(postcode);
+}
+const pickupCentreFor = (details) => postcodeCentre(TrafficModel.postcode(details?.pickup));
+
 const postcodeVenues = new Map();
 async function searchPostcode(postcode, signal) {
   if (postcodeVenues.has(postcode)) return postcodeVenues.get(postcode);
@@ -1330,7 +1347,14 @@ function renderOffer(view) {
       $('#screenshot-review').hidden=false;$('#screenshot-review').open=true;update();
       traffic?.addresses(store.order.offerDetails,trafficStops());
       // Just Eat's own arrival times give the total job time immediately, with no GPS or network.
-      etaState=ETAModel.estimate({arrivals:result.arrivals,clocks:result.clocks,now:new Date(),handoverMins:Number(store.settings.handoverMins)||0});
+      const readAt=new Date();
+      etaState=ETAModel.estimate({arrivals:result.arrivals,clocks:result.clocks,now:readAt,handoverMins:Number(store.settings.handoverMins)||0});
+      if(etaState){
+        // Remember the unadjusted prediction and when it was made, then add what your finished jobs say Just Eat's times miss.
+        const learned=ETAModel.learnedOffset(store.deliveries);
+        etaState={...etaState,base:etaState.minutes,at:new Date(ETAModel.timeAt(etaState.ref,readAt)).toISOString(),...(learned?{learned,minutes:Math.max(1,etaState.minutes+learned.offset)}:{})};
+      }
+      if(window.NativeTracking)pickupCentreFor(store.order.offerDetails); // warm the pickup-target lookup for Confirm
       if(!etaState)warnings.push(result.arrivals?.length>1?'Could not use the offer’s arrival times (check they are current); using the mileage estimate.':'No arrival times found; using the mileage estimate.');
       update();
       importStatus.textContent='Reading complete—check fee, mileage and locations before Confirm. '+warnings.join(' ')+' ('+((performance.now()-readStarted)/1000).toFixed(1)+' s)';
@@ -1353,7 +1377,7 @@ function renderOffer(view) {
     const stopEstimate=basicTotal?trafficStops():null;
     const basicMinutes=basicTotal?(s.townMph>0?miles/s.townMph*60:0)+stopEstimate.total:null;
     const r = feeText !== '' && milesText !== '' && fee >= 0 && miles >= 0 ? calcOrder(s, fee, usingTraffic?route.miles:miles, usingTraffic?route.total:usingEta?etaState.minutes:basicTotal?basicMinutes:mins, wait) : null;
-    if($('#offer-estimate-note'))$('#offer-estimate-note').textContent=usingEta?`Total job time from Just Eat’s arrival times: ${num(etaState.toFirst)} min to the first stop + ${num(etaState.span)} min to the last drop-off (${etaState.lastLabel}) + ${num(etaState.handover)} min parking/handover (${etaState.source==='screenshot'?'measured from the screenshot’s clock':'measured from this phone’s clock'}). Profit is before tax and excludes travel after the final drop-off.`:usingTraffic?'Estimated total job time includes traffic-aware driving, collection delay and parking/handover. Profit is before tax and excludes travel after the final drop-off.':basicTotal?'Basic total-time estimate uses offer miles, configured speed, collection wait and handover allowances. Live traffic is not included.':'Estimated from mileage and your configured speed and stop allowance, before tax. Actual waiting and return travel may change the result.';
+    if($('#offer-estimate-note'))$('#offer-estimate-note').textContent=usingEta?`Total job time from Just Eat’s arrival times: ${num(etaState.toFirst)} min to the first stop + ${num(etaState.span)} min to the last drop-off (${etaState.lastLabel}) + ${num(etaState.handover)} min parking/handover (${etaState.source==='screenshot'?'measured from the screenshot’s clock':'measured from this phone’s clock'})${etaState.learned?`, ${etaState.learned.offset>=0?'+':'−'}${num(Math.abs(etaState.learned.offset))} min because over your last ${etaState.learned.samples} jobs Just Eat’s times ran ${etaState.learned.offset>=0?'short':'long'}`:''}. Profit is before tax and excludes travel after the final drop-off.`:usingTraffic?'Estimated total job time includes traffic-aware driving, collection delay and parking/handover. Profit is before tax and excludes travel after the final drop-off.':basicTotal?'Basic total-time estimate uses offer miles, configured speed, collection wait and handover allowances. Live traffic is not included.':'Estimated from mileage and your configured speed and stop allowance, before tax. Actual waiting and return travel may change the result.';
     const trafficHost=$('#offer-traffic');trafficHost.hidden=!TrafficSettings.config().enabled;
     if(!trafficHost.hidden){
       const waitDescription=route?(route.stops.learned?`lifetime average of ${route.stops.samples} recorded waits at ${esc(route.stops.placeName)}`:`Settings default · ${route.stops.samples} recorded waits; needs 3`):'';
@@ -1422,10 +1446,19 @@ function renderOffer(view) {
       workflowMode:simple ? 'simple' : 'detailed', ...(simple ? {placeId:place?.id||null,arrivedAt:null,collectedAt:null,mins:''} : {}),
       platformId: order.acceptedAt ? order.platformId : platform.id,
       platformName: order.acceptedAt ? order.platformName : platform.name,
-      shiftId: order.shiftId || store.active?.id || null, restaurantName: place?.name || screenshotName, settings: order.settings || store.settings });
+      shiftId: order.shiftId || store.active?.id || null, restaurantName: place?.name || screenshotName, settings: order.settings || store.settings,
+      ...(!order.acceptedAt && etaState ? { etaPrediction: { base: etaState.base, shown: etaState.minutes, at: etaState.at, source: etaState.source } } : {}) });
     const pickup = place && (EarningsAreas.point(place.loc) || EarningsAreas.point(place.spot));
     if (pickup && !order.pickupLocation) setOrder({pickupLocation:{...pickup,source:place?.postcodeOnly?'postcode':'place',...(place?.postcode?{postcode:place.postcode}:{})}});
     window.NativeTracking?.offer(store.order.id,place,trafficState.result?.pickupTarget);
+    if (window.NativeTracking && !trafficState.result?.pickupTarget && !(pickup)) {
+      // No saved location and no Google route: use the pickup postcode's centre (approximate: wider radius, longer dwell).
+      const jobId = store.order.id;
+      pickupCentreFor(store.order.offerDetails).then((centre) => {
+        window.Diagnostics?.record('pickup_target_postcode', { pickupFound: !!centre });
+        if (centre && store.order.id === jobId && store.order.acceptedAt) window.NativeTracking.offer(jobId, place, centre);
+      });
+    }
     render();
   };
   $('#clear').onclick = () => {
