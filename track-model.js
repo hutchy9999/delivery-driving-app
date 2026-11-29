@@ -48,7 +48,9 @@ const TrackModel = (() => {
   function analyse({ points, pickups = [], drops = [], from, to }) {
     const pickupVisits = pickups.map(c => visit(points, c, { from, to, approach: c.precise ? 100 : 180 }));
     const visited = pickupVisits.filter(v => v.state === 'visited');
-    const pickupVisit = visited.length ? true : pickups.length && pickupVisits.every(v => v.state === 'never') ? false : null;
+    // "Never went there" is only trusted for precise locations (a branch learned from earlier stops). A postcode centre can sit
+    // 100 m or more from the real door, so missing it proves nothing and is reported as unknown.
+    const pickupVisit = visited.length ? true : pickups.length && pickups.every((c, i) => c.precise && pickupVisits[i].state === 'never') ? false : null;
     const firstArrive = visited.length ? Math.min(...visited.map(v => v.stop.arrive)) : null;
     const dropVisits = drops.map(c => visit(points, c, { from: firstArrive === null ? from : firstArrive, to, approach: 120, minVisitMs: 15000 }));
     const dropped = dropVisits.filter(v => v.state === 'visited');

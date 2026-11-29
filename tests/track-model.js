@@ -27,7 +27,9 @@ assert.equal(a.pickupVisit,true);assert.equal(a.dropVisit,true);assert.ok(Math.a
 const approxPickup={...north(150),precise:false};a=T.analyse({points:trace,pickups:[approxPickup],drops:[drop],from:T0,to:t});assert.equal(a.pickupVisit,true);
 const precise150={...north(150),precise:true};assert.notEqual(T.analyse({points:trace,pickups:[precise150],drops:[],from:T0,to:t}).pickupVisit,true,'a saved location is held to the tighter radius');
 // Never went to the pickup of a declined offer: false (and so the offer can be treated as declined).
-a=T.analyse({points:trace,pickups:[{...north(6000),precise:false}],drops:[],from:T0,to:t});assert.equal(a.pickupVisit,false);assert.equal(a.dropVisit,null);
+a=T.analyse({points:trace,pickups:[{...north(6000),precise:true}],drops:[],from:T0,to:t});assert.equal(a.pickupVisit,false,'a saved branch the trace never came near');assert.equal(a.dropVisit,null);
+// ...but a postcode centre may be off by a street, so missing it is only 'unknown'.
+a=T.analyse({points:trace,pickups:[{...north(6000),precise:false}],drops:[],from:T0,to:t});assert.equal(a.pickupVisit,null,'an approximate target never proves a pickup was skipped');
 // No trace at all: nothing is claimed.
 a=T.analyse({points:[],pickups:[pickup],drops:[drop],from:T0,to:t});assert.equal(a.pickupVisit,null);assert.equal(a.dropVisit,null);assert.equal(a.pickupStop,null);
 // Two pickups (double order): visiting either counts; the drop must come after the first visit.
