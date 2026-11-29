@@ -582,3 +582,8 @@ input.sr-file { position: absolute; width: 1px; height: 1px; padding: 0; margin:
 .auto-shift h2 { margin: 0; }
 .auto-shift p { margin: 4px 0 0; }
 .chips.workflow { grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); }
+
+/* ---- Breaks ---- */
+.break-btn { margin-top: 10px; width: 100%; min-height: 48px; }
+.active-shift[data-break="true"] { border-color: var(--warn); }
+.active-shift[data-break="true"] .break-btn { margin-top: 12px; }

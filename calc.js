@@ -17,10 +17,33 @@ function fuelCostPerMile(s) {
   return mpg > 0 ? (Number(s.fuelPrice) * LITRES_PER_UK_GALLON) / mpg : 0;
 }
 
-// shift: { start, end, miles, earnings, settings }  (settings = snapshot at time of shift)
+// Minutes of a shift spent on breaks up to `until` (defaults to the shift end): the recorded break periods
+// ({start, end}; an open one with no end runs to `until`) plus any manual correction (breakAdjustMins, may be negative).
+function breakMinutes(shift, until) {
+  const start = +new Date(shift.start), end = Number.isFinite(+new Date(until)) ? +new Date(until) : +new Date(shift.end);
+  if (!Number.isFinite(start) || !Number.isFinite(end)) return 0;
+  let total = 0;
+  for (const b of Array.isArray(shift.breaks) ? shift.breaks : []) {
+    if (!b || !b.start) continue;
+    const from = +new Date(b.start), to = b.end ? +new Date(b.end) : end;
+    if (!Number.isFinite(from) || !Number.isFinite(to)) continue;
+    const lo = Math.max(from, start), hi = Math.min(to, end);
+    if (hi > lo) total += (hi - lo) / 60000;
+  }
+  return Math.max(0, total + (Number(shift.breakAdjustMins) || 0));
+}
+
+// Hours actually worked from the start to `until`: elapsed time minus breaks. Insurance and £/hr use this.
+function workedHours(shift, until) {
+  const start = +new Date(shift.start), end = Number.isFinite(+new Date(until)) ? +new Date(until) : +new Date(shift.end);
+  if (!Number.isFinite(start) || !Number.isFinite(end)) return 0;
+  return Math.max(0, ((end - start) / 60000 - Math.min(breakMinutes(shift, end), (end - start) / 60000)) / 60);
+}
+
+// shift: { start, end, miles, earnings, settings, breaks?, breakAdjustMins? }  (settings = snapshot at time of shift)
 function calcShift(shift) {
   const s = shift.settings;
-  const hours = Math.max(0, (new Date(shift.end) - new Date(shift.start)) / 3600000);
+  const hours = workedHours(shift, shift.end);
   const miles = Math.max(0, Number(shift.miles) || 0);
   const earnings = Number(shift.earnings) || 0;
   const mpg = Number(s.mpg) || 0;
@@ -93,11 +116,11 @@ function profitTimeline(shifts, deliveries, active, settings, now = Date.now()) 
       const portion = offerMiles > 0 ? miles / offerMiles : end > start ? (at - start) / (end - start) : 0;
       emit(at, d.id || `job-${job}`, `Delivery ${job + 1}${d.restaurantName ? ' · ' + d.restaurantName : ''}`, {
         earnings, vehicle: (s.live ? miles : totalMiles * portion) * running,
-        insurance: Math.max(0, at - start) / 3600000 * insurancePerHour(config), estimated: true, incomplete,
+        insurance: workedHours(s, at) * insurancePerHour(config), estimated: true, incomplete,
       });
     });
     if (s.live) emit(end, 'now', 'Now · shift in progress', { earnings, vehicle: totalMiles * running,
-      insurance: Math.max(0, end - start) / 3600000 * insurancePerHour(config), estimated: true, incomplete });
+      insurance: workedHours(s, end) * insurancePerHour(config), estimated: true, incomplete });
     else {
       const result = calcShift({ ...s, settings: config });
       emit(end, 'end', 'Shift saved · reconciled', { earnings: result.earnings, vehicle: result.fuel + result.maintenance,
@@ -155,7 +178,7 @@ function calcShiftReview(shift, deliveries) {
   const waits = jobs.filter(d => manualWaitMinutes(d) === null).map(d => interval(d.arrivedAt, d.collectedAt)||
     (d.collectionStop?.eligible?interval(d.collectionStop.arrivedAt,d.collectionStop.departedAt):null)).filter(Boolean);
   const mileage = jobs.filter(d => d.miles !== '' && d.miles != null && Number.isFinite(+d.miles) && +d.miles >= 0);
-  const hours = Math.max(0, (end - start) / 3600000);
+  const hours = workedHours(shift, shift.end);
   const offerMiles = mileage.reduce((sum, d) => sum + +d.miles, 0);
   return { count: jobs.length, perHour: hours > 0 ? jobs.length / hours : 0,
     timedCount: timed.length, waitCount: waits.length + manualWaits.length, manualWaitCount:manualWaits.length,
@@ -166,5 +189,5 @@ function calcShiftReview(shift, deliveries) {
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { LITRES_PER_UK_GALLON, insurancePerHour, fuelCostPerMile, calcShift, calcOrder, sumResults, profitTimeline, calcShiftReview, manualWaitMinutes, deliveryWaitMinutes };
+  module.exports = { LITRES_PER_UK_GALLON, insurancePerHour, fuelCostPerMile, breakMinutes, workedHours, calcShift, calcOrder, sumResults, profitTimeline, calcShiftReview, manualWaitMinutes, deliveryWaitMinutes };
 }

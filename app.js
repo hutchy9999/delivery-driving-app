@@ -218,6 +218,26 @@ window.addEventListener('pagehide', () => {
   if (deliveryCapture?.status === 'finding') finishDeliveryCapture('interrupted');
 });
 
+// ---------- Breaks ----------
+// A shift can have breaks (lunch etc.): { start, end } periods, the last one open (end null) while on a break.
+// Time on a break is not counted in hours, insurance or £/hr.
+const isOnBreak = (shift) => !!shift?.breaks?.length && !shift.breaks[shift.breaks.length - 1].end;
+const closeBreaks = (breaks, atIso) => (Array.isArray(breaks) ? breaks : []).map((b) => (b.end ? b : { ...b, end: atIso }));
+function startBreak() {
+  const active = store.active;
+  if (!active || isOnBreak(active)) return;
+  store.active = { ...active, breaks: [...(active.breaks || []), { start: new Date().toISOString(), end: null }] };
+  render();
+}
+function endBreak() {
+  const active = store.active;
+  if (!active || !isOnBreak(active)) return;
+  const breaks = [...active.breaks];
+  breaks[breaks.length - 1] = { ...breaks[breaks.length - 1], end: new Date().toISOString() };
+  store.active = { ...active, breaks };
+  render();
+}
+
 function longShiftNote(active) {
   const h = hoursSince(active.start);
   return h >= LONG_SHIFT_HOURS
@@ -436,7 +456,7 @@ function dailyTotals(shifts) {
     if (day && points.length) {
       const latest = points[points.length - 1];
       day.worked = true; day.profit += latest.profit; day.estimated = true;
-      day.hours += Math.max(0, Date.now() - new Date(active.start)) / 3600000;
+      day.hours += workedHours(active, Date.now());
     }
   }
   return days;
@@ -694,11 +714,15 @@ function renderHome(view) {
     </a>`;
 
   if (active) {
+    const onBreak = isOnBreak(active), breaksSoFar = breakMinutes(active, Date.now());
+    // On a break the clock counts the break; otherwise it shows time worked (breaks taken out).
+    const clockText = () => onBreak ? duration((Date.now() - new Date(active.breaks[active.breaks.length - 1].start)) / 3600000) : duration(workedHours(active, Date.now()));
     view.innerHTML = `
       ${workflowMode() === 'auto' ? autoShiftCard() : netEarningsCard()}
-      <div class="card active-shift compact-active">
-        <div class="active-heading"><div><b>On shift · <span id="clock">${duration((Date.now() - new Date(active.start)) / 3600000)}</span></b><small>Started ${timeLabel(active.start)} · all platforms</small></div><button class="btn danger-outline" id="end">End shift</button>
+      <div class="card active-shift compact-active" data-break="${onBreak}">
+        <div class="active-heading"><div><b>${onBreak ? 'On a break' : 'On shift'} · <span id="clock">${clockText()}</span></b><small>${onBreak ? 'Break time isn’t counted in your hours' : `Started ${timeLabel(active.start)} · all platforms${breaksSoFar >= 1 ? ` · breaks ${Math.round(breaksSoFar)}m` : ''}`}</small></div><button class="btn danger-outline" id="end">End shift</button>
         </div>
+        <button class="btn ${onBreak ? 'primary huge' : ''} break-btn" type="button" id="break">${onBreak ? 'Resume shift' : 'On a break'}</button>
         <details class="shift-options"><summary aria-label="Shift options">•••</summary><div class="shift-options-panel">${active.startOdo ? `<p class="small muted">Starting odometer: ${esc(active.startOdo)}</p>` : ''}<button class="btn link danger-outline" id="cancel">Cancel this shift</button></div></details>
         ${hasUnfinishedOrder() ? '<a class="btn resume-order" href="#order">Continue current order →</a>' : ''}
         ${longShiftNote(active)}
@@ -706,10 +730,11 @@ function renderHome(view) {
       ${settingsNote}`;
     timer = setInterval(() => {
       const c = $('#clock');
-      if (c) c.textContent = duration((Date.now() - new Date(active.start)) / 3600000);
+      if (c) c.textContent = clockText();
       refreshNet();
     }, 15000);
     $('#end').onclick = () => go('#end');
+    $('#break').onclick = () => (onBreak ? endBreak() : startBreak());
     $('#cancel').onclick = () => {
       if (hasUnfinishedOrder()) return renderUnfinishedOrder(view);
       if (confirm('Cancel this shift? Nothing will be saved.')) {
@@ -756,9 +781,10 @@ function renderHome(view) {
 const SUMMARY_MAX = 5;
 
 // For each offer read during the shift: did the GPS trace stop at its pickup (and drop-offs) afterwards? Android only.
-async function gatherEvidence(offers, fromMs, toMs) {
+async function gatherEvidence(offers, fromMs, toMs, breaks = []) {
   if (!window.NativeTracking?.points) return {};
-  const points = await window.NativeTracking.points(fromMs, toMs);
+  const onBreak = (at) => breaks.some((b) => at >= +new Date(b.start) && at <= +new Date(b.end || toMs));
+  const points = (await window.NativeTracking.points(fromMs, toMs)).filter((p) => !onBreak(p.at));
   if (points.length < 10) return {};
   const postcodes = new Set();
   const parsed = offers.map((o) => {
@@ -815,7 +841,7 @@ function setupSummaryImport(shift, read, f) {
       const summary = SummaryModel.merge(parts), s = read();
       const startMs = +new Date(s.start), endMs = +new Date(s.end || Date.now());
       const offers = store.offers.filter((o) => o.shiftId === shift.id || (+new Date(o.at) >= startMs - 10 * 60000 && +new Date(o.at) <= endMs));
-      const evidence = await gatherEvidence(offers, startMs, endMs);
+      const evidence = await gatherEvidence(offers, startMs, endMs, s.breaks || []);
       if (mine !== run || !card.isConnected) return;
       const platform = store.platforms.find((p) => p.id === 'just-eat') || { id: 'just-eat', name: 'Just Eat' };
       const plan = ImportModel.plan({ runs: summary.runs, offers, evidence, shift: { id: shift.id, start: s.start, end: s.end || new Date().toISOString() },
@@ -855,14 +881,16 @@ function setupSummaryImport(shift, read, f) {
 }
 
 function renderShiftForm(view, mode, id) {
-  let shift;
+  let shift, endedOnBreak = false;
   if (mode === 'end') {
     const active = store.active;
     if (!active) return go('#home');
     if (hasUnfinishedOrder()) return renderUnfinishedOrder(view);
     // A draft is kept while typing, so switching to Deliveroo to check a figure loses nothing.
     const { timesEdited, endEdited, ...draft } = active.draft || {};
-    shift = { id: active.id, start: active.start, end: new Date().toISOString(), startOdo: active.startOdo, endOdo: '', miles: '', earnings: '', note: '', ...draft, settings: store.settings };
+    const nowIso = new Date().toISOString();
+    endedOnBreak = isOnBreak(active);
+    shift = { id: active.id, start: active.start, end: nowIso, startOdo: active.startOdo, endOdo: '', miles: '', earnings: '', note: '', ...draft, breaks: closeBreaks(active.breaks, nowIso), settings: store.settings };
   } else if (mode === 'edit') {
     shift = store.shifts.find((s) => s.id === id);
     if (!shift) return go('#history');
@@ -904,6 +932,10 @@ function renderShiftForm(view, mode, id) {
       <label class="field"><span>Finished</span>
         <input name="end" type="datetime-local" value="${toLocalInput(shift.end)}"></label>
       <label class="field">
+        <span>Breaks (minutes) <small>(time not counted in your hours)</small></span>
+        <input name="breakMins" type="number" inputmode="decimal" step="1" min="0" value="${Math.round(breakMinutes(shift, shift.end))}">
+      </label>
+      <label class="field">
         <span>Note <small>(optional, e.g. "rainy Friday")</small></span>
         <input name="note" type="text" value="${esc(shift.note)}" maxlength="120">
       </label>
@@ -922,7 +954,15 @@ function renderShiftForm(view, mode, id) {
     start: f.start.value ? new Date(f.start.value).toISOString() : '',
     end: f.end.value ? new Date(f.end.value).toISOString() : '',
     note: f.note.value.trim(),
+    ...breakFields(),
   });
+  // Typed break minutes become a correction on top of the recorded break periods, so the periods are kept as they were.
+  const breakFields = () => {
+    const typed = parseFloat(f.breakMins.value), start = f.start.value ? new Date(f.start.value).toISOString() : shift.start, end = f.end.value ? new Date(f.end.value).toISOString() : shift.end;
+    const recorded = breakMinutes({ start, end, breaks: shift.breaks }, end);
+    const adjust = Number.isFinite(typed) ? Math.round((Math.max(0, typed) - recorded) * 10) / 10 : (Number(shift.breakAdjustMins) || 0);
+    return { breaks: shift.breaks || [], breakAdjustMins: Math.abs(adjust) < 0.5 ? 0 : adjust };
+  };
 
   const updatePreview = () => {
     const s = read();
@@ -984,6 +1024,8 @@ function renderShiftForm(view, mode, id) {
     s.miles = +s.miles;
     if (!s.id) s.id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
+    // Ending the shift while on a break: the break runs to the finish time.
+    if (mode === 'end' && endedOnBreak && s.breaks?.length) s.breaks = s.breaks.map((b, i) => (i === s.breaks.length - 1 ? { ...b, end: s.end } : b));
     summaryImport?.apply();
     const shifts = store.shifts.filter((x) => x.id !== s.id);
     shifts.push(s);
@@ -1024,6 +1066,7 @@ function renderShift(view, id) {
     <section class="card shift-review" aria-labelledby="review-time">
       <h2 id="review-time">How your time was spent</h2>
       ${line('Full shift', duration(r.hours))}
+      ${breakMinutes(shift) >= 1 ? line('Breaks (not counted)', duration(breakMinutes(shift) / 60)) : ''}
       ${line('Recorded deliveries', String(review.count))}
       ${line('Deliveries per shift hour', num(review.perHour))}
       ${line('Recorded restaurant waiting', review.waitCount ? duration(review.waitHours) : 'Not recorded')}
