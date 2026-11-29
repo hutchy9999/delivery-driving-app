@@ -31,6 +31,10 @@ const offerText='18:21 Mt\n£4.64\nIncludes bonus\n1.9 mi - 2 stops\n1 pickup: E
  await page.goto(base+'#settings');assert.equal(await page.locator('[data-workflow]').count(),3);assert.equal(await page.locator('[data-workflow=auto]').getAttribute('aria-pressed'),'true');
  await page.click('[data-workflow=simple]');assert.equal(await page.evaluate(()=>workflowMode()),'simple');await page.goto(base+'#order');await page.locator('#take').waitFor();
  await page.goto(base+'#settings');await page.click('[data-workflow=auto]');await page.goto(base+'#order');await page.locator('#upload-card').waitFor();assert.equal(await page.locator('#take').count(),0);
+ // An older restored backup that carried "simple" is switched to Automatic once; a later choice in Settings sticks.
+ {const old=await browser.newContext({...devices['Pixel 7'],serviceWorkers:'block'});await old.addInitScript(()=>{window.Capacitor={isNativePlatform:()=>true};if(!localStorage.getItem('sp.autoModeSwitched'))localStorage.setItem('sp.workflowMode',JSON.stringify('simple'));});
+  const q=await old.newPage();q.on('dialog',d=>d.accept());await q.goto(base+'#order');await q.locator('#upload-card').waitFor();assert.equal(await q.evaluate(()=>workflowMode()),'auto','saved Simple from an old backup is switched once');assert.equal(await q.locator('#take').count(),0);
+  await q.goto(base+'#settings');await q.click('[data-workflow=simple]');await q.reload();assert.equal(await q.evaluate(()=>workflowMode()),'simple','choosing Simple afterwards is respected');await old.close();}
  // Settings says which build is installed, so an old APK can be told from a new one.
  await page.goto(base+'#settings');assert.equal((await page.textContent('#build-info')).trim(),'Browser version','no build stamp outside the APK');
  await page.evaluate(()=>{window.APP_BUILD={run:'9',commit:'abc1234',builtAt:'2026-11-29T19:20:00Z'};render();});assert.match(await page.textContent('#build-info'),/^Android app · build 9 \(abc1234\) · built /,'APK build number and commit');

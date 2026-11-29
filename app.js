@@ -2406,6 +2406,12 @@ async function importBackup(file) {
 
 // ---------- Start up ----------
 
+// The Android app now defaults to the Automatic workflow, but a restored older backup carries its saved choice ("simple"),
+// which would keep the old Confirm / Finish job screens. Switch once; after that the choice in Settings is respected.
+if (window.Capacitor?.isNativePlatform?.() && localStorage.getItem('sp.autoModeSwitched') !== '1') {
+  try { localStorage.setItem('sp.autoModeSwitched', '1'); if (workflowMode() !== 'auto') save('sp.workflowMode', 'auto'); } catch { /* storage full: leave the setting alone */ }
+}
+
 render();
 
 if ('serviceWorker' in navigator && !window.Capacitor?.isNativePlatform?.()) {
