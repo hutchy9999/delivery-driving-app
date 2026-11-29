@@ -575,15 +575,19 @@ function bindChart() {
   if (model.hasData) select(at);
 }
 
+// Re-draws the Net earnings card in place (keeping its details open and focus), so the live figure stays current.
+function refreshNet() {
+  if (!$('#net-today')) return;
+  const open = !!$('.net-details')?.open;
+  const focused = document.activeElement?.matches('#net-today summary');
+  $('#net-today').outerHTML = netEarningsCard();
+  $('.net-details').open = open;
+  if (focused) $('#net-today summary').focus({ preventScroll: true });
+}
+
 function refreshChart(force = false) {
   if (!$('#chart') || (!force && chartDragging)) return;
-  if ($('#net-today')) {
-    const open = !!$('.net-details')?.open;
-    const focused = document.activeElement?.matches('#net-today summary');
-    $('#net-today').outerHTML = netEarningsCard();
-    $('.net-details').open = open;
-    if (focused) $('#net-today summary').focus({ preventScroll: true });
-  }
+  refreshNet();
   const focused = document.activeElement?.closest('#chart') ? document.activeElement : null;
   const focusSelector = focused?.id ? `#${focused.id}` : focused?.dataset.chartRange
     ? `[data-chart-range="${focused.dataset.chartRange}"]` : focused?.matches('summary') ? '.chart-method summary' : null;
@@ -595,7 +599,7 @@ function refreshChart(force = false) {
 }
 
 window.addEventListener('resize', () => { if ($('#chart')) refreshChart(true); });
-document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshChart(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { if ($('#chart')) refreshChart(); else refreshNet(); } });
 
 
 // ---------- Home ----------
@@ -676,7 +680,6 @@ function renderHome(view) {
 
   if (active) {
     view.innerHTML = `
-      ${chartCard(shifts)}
       ${netEarningsCard()}
       <div class="card active-shift compact-active">
         <div class="active-heading"><div><b>On shift · <span id="clock">${duration((Date.now() - new Date(active.start)) / 3600000)}</span></b><small>Started ${timeLabel(active.start)} · all platforms</small></div><button class="btn danger-outline" id="end">End shift</button>
@@ -685,14 +688,12 @@ function renderHome(view) {
         ${hasUnfinishedOrder() ? '<a class="btn resume-order" href="#order">Continue current order →</a>' : ''}
         ${longShiftNote(active)}
       </div>
-      <a class="btn link" href="#areas">Explore earnings map</a>
       ${settingsNote}`;
     timer = setInterval(() => {
       const c = $('#clock');
       if (c) c.textContent = duration((Date.now() - new Date(active.start)) / 3600000);
-      refreshChart();
+      refreshNet();
     }, 15000);
-    bindChart(shifts);
     $('#end').onclick = () => go('#end');
     $('#cancel').onclick = () => {
       if (hasUnfinishedOrder()) return renderUnfinishedOrder(view);
@@ -713,7 +714,6 @@ function renderHome(view) {
   const lastOdo = shifts.length ? shifts[0].endOdo : '';
 
   view.innerHTML = `
-    ${chartCard(shifts)}
     ${netEarningsCard()}
     <div class="card shift-start">
       <button class="btn primary" id="start">Start shift</button>
@@ -724,11 +724,8 @@ function renderHome(view) {
     </div>
     ${settingsNote}
     ${shifts.length ? `<details class="card saved-summaries"><summary>Saved shift summaries</summary>${summaryCard('Today · all platforms', todays)}${summaryCard('This week · all platforms', weeks)}</details>` : ''}
-    <a class="btn link" href="#areas">Explore earnings map</a>
-    ${backupNote()}
-    <a class="btn link" href="#add">Forgot to start? Add a past shift</a>`;
+    ${backupNote()}`;
 
-  bindChart(shifts);
   bindBackupNote();
   $('#start').onclick = () => {
     store.active = { id: newId(), start: new Date().toISOString(), startOdo: $('#odo').value.trim() };
