@@ -16,7 +16,7 @@ function renderAreas(view) {
     <p class="muted small" id="area-map-status" role="status"></p>
     <p class="muted small" id="area-place-status" role="status"></p>
     <div class="area-legend" aria-label="Earnings colours"><span class="area-good">● ${money(store.settings.goodPerHour)}+/hr</span><span class="area-ok">● ${money(store.settings.okPerHour)}–${money(store.settings.goodPerHour)}/hr</span><span class="area-poor">● Below ${money(store.settings.okPerHour)}/hr</span></div>
-    <p class="muted small" id="area-empty" hidden>Areas appear once you have ${EarningsAreas.MIN_JOBS} jobs from the same place across ${EarningsAreas.MIN_SHIFTS} shifts.</p>
+    <p class="muted small" id="area-empty" hidden>Circles appear here as you complete jobs. Dashed = early estimate (under ${EarningsAreas.FIRM_JOBS} jobs).</p>
     <div id="area-selection" aria-live="polite"></div>
     <div id="area-list"></div>`;
   const $area = selector => view.querySelector(selector);
@@ -30,7 +30,7 @@ function renderAreas(view) {
     if (!area) {host.innerHTML='';return;}
     const target = area.target;
     host.innerHTML = `<section class="card area-detail"><div class="area-heading"><h2>${esc(area.name)}</h2><button class="btn link" id="area-close" aria-label="Close area details">Close</button></div>
-      <div class="big">${money(area.hourly)}<span>/hr</span></div><p class="muted small">Estimated job profit · before tax</p>
+      <div class="big">${money(area.hourly)}<span>/hr</span></div><p class="muted small">Estimated job profit · before tax${area.early?' · early estimate':''}</p>
       <p>${count(area.jobs.length,'job')} across ${count(area.shiftCount,'shift')}</p>
       ${line('Payments',money(area.gross))}${line('Estimated costs',money(area.costs))}${line('Recorded job time',duration(area.hours))}
       ${area.approximate?'<p class="muted small">Includes postcode-centre pickups; branches may be unconfirmed.</p>':''}
@@ -47,9 +47,9 @@ function renderAreas(view) {
     const styles = getComputedStyle(document.documentElement);
     const colors = {good:styles.getPropertyValue('--pos').trim(),ok:styles.getPropertyValue('--warn').trim(),poor:styles.getPropertyValue('--neg').trim()};
     for (const area of current.areas) {
-      const circle = L.circle([area.lat,area.lng],{radius:EarningsAreas.RADIUS,color:colors[area.grade],fillColor:colors[area.grade],fillOpacity:.35,weight:2}).addTo(layers);
+      const circle = L.circle([area.lat,area.lng],{radius:EarningsAreas.RADIUS,color:colors[area.grade],fillColor:colors[area.grade],fillOpacity:area.early?.18:.35,weight:2,dashArray:area.early?'6 6':null}).addTo(layers);
       circle.on('click',()=>selectArea(area.id,true));
-      const node=document.createElement('button');node.type='button';node.className=`area-rate-marker area-${area.grade}`;node.textContent=money(area.hourly);node.setAttribute('aria-label',`${area.name}: ${money(area.hourly)} per hour, ${area.jobs.length} jobs. Show area details`);node.onclick=()=>selectArea(area.id,true);
+      const node=document.createElement('button');node.type='button';node.className=`area-rate-marker area-${area.grade}`;node.textContent=money(area.hourly);if(area.early){const n=document.createElement('small');n.textContent=count(area.jobs.length,'job');node.append(n);}node.setAttribute('aria-label',`${area.name}: ${money(area.hourly)} per hour, ${area.jobs.length} jobs. Show area details`);node.onclick=()=>selectArea(area.id,true);
       L.marker([area.lat,area.lng],{keyboard:false,icon:L.divIcon({className:'area-marker-wrap',html:node,iconSize:[80,48],iconAnchor:[40,24]})}).addTo(layers);
     }
     fitAreas();

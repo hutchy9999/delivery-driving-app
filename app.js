@@ -1501,7 +1501,7 @@ function renderOffer(view) {
       if (message && f.isConnected) { importStatus.textContent=message; setUpload(state); if (state === 'error') showManual(); }
       if(message)traffic?.cancel('Screenshot reading stopped. Using the mileage estimate.');
     };
-    const deadline = setTimeout(()=>stop('Reading reached the 30-second limit. Try again, or type the fee and miles.'),30000);
+    const deadline = setTimeout(()=>{window.Diagnostics?.record?.('ocr_timeout',{stage:OfferOCR.stage?.()||'unknown'});stop('Reading reached the 30-second limit. Try again, or type the fee and miles.');},30000);
     offerScreenshotCancel=()=>stop();
     cancelScreenshot.hidden=false;cancelScreenshot.onclick=()=>stop('Reading stopped. Choose a screenshot to try again.','idle');
     setUpload('working',{stage:'load'});importStatus.textContent='Starting the reader…';$('#offer-warning').hidden=true;

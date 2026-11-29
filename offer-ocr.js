@@ -76,7 +76,7 @@
   }
   // The reader (engine, 3 MB model) is prepared in the background when the Offer screen opens and kept for a couple of
   // minutes, so choosing a screenshot only pays for the read itself. It is discarded if a read is stopped part-way.
-  let workerPromise=null,idleTimer=null,progress=()=>{};
+  let workerPromise=null,idleTimer=null,progress=()=>{},lastStage='starting';
   function dropWorker() {
     clearTimeout(idleTimer);const pending=workerPromise;workerPromise=null;
     pending?.then(worker=>worker.terminate()).catch(()=>{});
@@ -84,7 +84,8 @@
   function prepare() {
     if (!workerPromise) {
       const created=loadLibrary().then(engine=>engine.createWorker('eng',1,{workerPath:base()+'/worker.min.js',corePath:base(),langPath:base()+'/lang',
-        logger:message=>{if(message.status==='recognizing text'){const percent=Math.round(message.progress*100);progress('Reading screenshot… '+percent+'%',{stage:'read',percent});}}})).then(async worker=>{
+        errorHandler:error=>{lastStage='error: '+String(error?.message||error).slice(0,60);},
+        logger:message=>{if(message.status!=='recognizing text'){lastStage=String(message.status||'').slice(0,40);const words={'loading tesseract core':'engine','initializing tesseract':'engine','loaded tesseract core':'engine','initialized tesseract':'engine','loading language traineddata':'language data','loaded language traineddata':'language data','initializing api':'language data','initialized api':'language data'};if(words[message.status])progress('Loading reader… '+words[message.status]+(message.progress>0&&message.progress<1?' '+Math.round(message.progress*100)+'%':''),{stage:'load'});}if(message.status==='recognizing text'){const percent=Math.round(message.progress*100);progress('Reading screenshot… '+percent+'%',{stage:'read',percent});}}})).then(async worker=>{
         // Sparse-text mode finds text scattered over an app screen (map, big fee, address lists) better than document layout analysis.
         await worker.setParameters({tessedit_pageseg_mode:'11'});return worker;});
       workerPromise=created;created.catch(()=>{if(workerPromise===created)workerPromise=null;});
@@ -96,7 +97,8 @@
   async function recognize(file,{signal,onProgress=()=>{}}={}) {
     if (!/^image\/(?:png|jpeg|webp|bmp)$/.test(file.type) || file.size>15*1024*1024) throw new Error('Choose a PNG, JPG or WebP screenshot under 15 MB.');
     let bitmap=null,canvas=null,stopped=false;
-    const abort=()=>{stopped=true;dropWorker();};
+    // Stopping while the reader is still loading keeps it loading (the next try then starts instantly); only a read in progress is cut off.
+    let reading=false;const abort=()=>{stopped=true;if(reading)dropWorker();};
     signal?.addEventListener('abort',abort,{once:true});
     const check=()=>{if(signal?.aborted)throw new DOMException('Reading stopped','AbortError');};
     try {
@@ -113,10 +115,11 @@
       if(total/(data.length/4)<128)for(let i=0;i<data.length;i+=4){data[i]=data[i+1]=data[i+2]=255-data[i];}
       context.putImageData(pixels,0,0);
       const worker=await ready;check();onProgress('Reading screenshot…',{stage:'read',percent:0});
-      const result=await worker.recognize(canvas);check();
+      reading=true;const result=await worker.recognize(canvas);reading=false;check();
       return {text:result.data.text,confidence:result.data.confidence};
     } catch (error) {
       if (!stopped && !(error instanceof DOMException)) dropWorker(); // a failed engine is rebuilt next time
+      if (!stopped && !(error instanceof DOMException)) root.Diagnostics?.record?.('ocr_failed',{stage:stage()});
       throw error;
     } finally {
       signal?.removeEventListener('abort',abort);bitmap?.close();if(canvas){canvas.width=0;canvas.height=0;}
@@ -129,5 +132,6 @@
     if(confidence<60)details.warnings.unshift('Text quality was low. Check all extracted details carefully.');
     return details;
   }
-  const api={parse,read,recognize,prepare};if(typeof module!=='undefined')module.exports=api;else root.OfferOCR=api;
+  const stage=()=>/^error/.test(lastStage)?'ocr_error':/language|api/.test(lastStage)?'ocr_language':/core|tesseract/.test(lastStage)?'ocr_engine':'ocr_start';
+  const api={parse,read,recognize,prepare,stage};if(typeof module!=='undefined')module.exports=api;else root.OfferOCR=api;
 })(typeof window==='undefined'?globalThis:window);

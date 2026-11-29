@@ -3,7 +3,7 @@
 // Observed pickup-area job profitability, not demand or whole-shift earnings.
 // Stable 250 m-radius hexagons keep areas independent of filters/history growth.
 const EarningsAreas = (() => {
-  const RADIUS = 250, MIN_JOBS = 3, MIN_SHIFTS = 2;
+  const RADIUS = 250, MIN_JOBS = 1, MIN_SHIFTS = 1, FIRM_JOBS = 3; // one job is enough to show; thin areas are marked as early estimates
   const LAT_METRES = 111320, LON_METRES = LAT_METRES * Math.cos(53.48 * Math.PI / 180);
   const number = value => (typeof value === 'number' || (typeof value === 'string' && value.trim() !== '')) && Number.isFinite(Number(value)) ? Number(value) : null;
   const point = value => {
@@ -82,7 +82,7 @@ const EarningsAreas = (() => {
       const target = [...g.destinations.values()].sort((a,b) => Number(b.destinationKind === 'Saved parking spot')-Number(a.destinationKind === 'Saved parking spot') || b.count-a.count || a.destinationName.localeCompare(b.destinationName))[0];
       const profit = g.gross-g.costs, hourly = profit/g.hours;
       return {id:g.id,lat:g.lat,lng:g.lng,name:rank(g.labels)[0][0],jobs:g.jobs,shiftCount:g.shifts.size,gross:g.gross,costs:g.costs,hours:g.hours,profit,hourly,
-        grade:hourly >= settings.goodPerHour ? 'good' : hourly >= settings.okPerHour ? 'ok' : 'poor',target,approximate:g.approximate};
+        grade:hourly >= settings.goodPerHour ? 'good' : hourly >= settings.okPerHour ? 'ok' : 'poor',target,approximate:g.approximate,early:g.jobs.length < FIRM_JOBS};
     }).sort((a,b) => b.hourly-a.hourly || a.id.localeCompare(b.id));
     return {areas,report};
   }
@@ -94,6 +94,6 @@ const EarningsAreas = (() => {
     const compact = match[0].replace(/\s/g,'');
     return compact.slice(0,-3)+' '+compact.slice(-3);
   }
-  return {RADIUS,MIN_JOBS,MIN_SHIFTS,point,cell,pickup,matches,build,postcode};
+  return {RADIUS,MIN_JOBS,MIN_SHIFTS,FIRM_JOBS,point,cell,pickup,matches,build,postcode};
 })();
 if (typeof module !== 'undefined') module.exports = EarningsAreas;

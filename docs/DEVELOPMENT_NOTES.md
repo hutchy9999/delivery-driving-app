@@ -390,3 +390,5 @@ Guiding rule from James: the simplest possible UI, less text, fewer elements.
 - **Settings**: Car & fuel, Insurance and the two £/hr thresholds stay on top; everything else sits behind one `More settings` fold-out (`#settings-more`): Order estimates (town speed, stop time, handover; inputs use `form="sf"` so they still save through the same form), Delivery location, Delivery provider, Restaurant search. Saved places is a button in Your data.
 - Tests that need those controls open `details.more-details` first; `mobile.js` now ignores controls inside closed fold-outs when checking tap targets and spacing.
 
+
+- Areas now show from the first job (`MIN_JOBS`/`MIN_SHIFTS` = 1). Areas with under `FIRM_JOBS` (3) jobs are `early`: dashed, lighter circle, marker shows the job count. Offer reader: stopping a read while it is still loading no longer discards the loading engine (a slow first load could otherwise never finish); loading sub-stages are shown and a failure/timeout records `ocr_failed`/`ocr_timeout` with a coarse stage in diagnostics.

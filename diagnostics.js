@@ -3,7 +3,7 @@
   'use strict';
   const KEY='sp.diagnostics',LIMIT=1500,AGE=7*86400000;
   const fields=new Set(['count','samples','gaps','ms','accuracy','eligible','active','accepted','feeFound','milesFound','pickupFound','dropoffs','warnings','bytes','online','visible','width','height','native','stage','status','error','line','column','file']);
-  const stages=new Set(['offer','pickup','waiting','deliver','unknown']);
+  const stages=new Set(['offer','pickup','waiting','deliver','unknown','ocr_engine','ocr_language','ocr_start','ocr_error']);
   let lastWorkflow='',lastRoute='';
   function entries(){try{const value=JSON.parse(localStorage.getItem(KEY)||'[]');return Array.isArray(value)?value.filter(e=>e&&typeof e.at==='number'&&e.at>Date.now()-AGE&&/^[a-z_]{1,40}$/.test(e.code)).slice(-LIMIT).map(e=>({at:e.at,code:e.code,...safe(e)})):[];}catch{return [];}}
   function safe(data={}){const out={};for(const [key,value]of Object.entries(data)){
