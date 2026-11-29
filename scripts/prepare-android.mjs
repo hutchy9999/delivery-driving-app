@@ -10,7 +10,9 @@ for(const name of ['icons','vendor'])await cp(path.join(root,name),path.join(out
 let html=await readFile(path.join(out,'index.html'),'utf8');
 // Capacitor fits the Android WebView inside the system bars. The browser build still uses viewport-fit=cover.
 html=html.replace(', viewport-fit=cover','');
-html=html.replace('<script src="app.js"></script>','<script src="native-tracking.js"></script>\n  <script src="app.js"></script>');
+html=html.replace('<script src="app.js"></script>','<script src="build-info.js"></script>\n  <script src="native-tracking.js"></script>\n  <script src="app.js"></script>');
+// Which build is this? The CI run number and commit, shown in Settings so an installed APK can be told apart from older ones.
+await writeFile(path.join(out,'build-info.js'),`window.APP_BUILD = ${JSON.stringify({run:process.env.GITHUB_RUN_NUMBER||'',commit:(process.env.GITHUB_SHA||'').slice(0,7),builtAt:new Date().toISOString()})};\n`);
 await writeFile(path.join(out,'index.html'),html);
 // Adapter is added only to the APK; ordinary browser installations stay intact.
 try{await copyFile(path.join(root,'native-tracking.js'),path.join(out,'native-tracking.js'));}catch(error){if(error.code!=='ENOENT')throw error;await writeFile(path.join(out,'native-tracking.js'),'window.NativeTracking = null;\n');}

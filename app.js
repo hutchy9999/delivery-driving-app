@@ -2160,6 +2160,15 @@ function renderHistory(view) {
 
 // ---------- Settings & data ----------
 
+// "Android app · build 9 (b8a767a) · built 29 Nov 19:20" for an installed APK; "Browser version" otherwise.
+function buildLabel() {
+  const build = window.APP_BUILD;
+  if (!window.NativeTracking && !build?.run) return 'Browser version';
+  if (!build?.run) return 'Android app · local build';
+  const when = Number.isFinite(+new Date(build.builtAt)) ? ` · built ${dateLabel(build.builtAt)} ${timeLabel(build.builtAt)}` : '';
+  return `Android app · build ${build.run}${build.commit ? ` (${build.commit})` : ''}${when}`;
+}
+
 function renderSettings(view) {
   const s = store.settings;
   const field = (name, label, hint, step = '0.01') => `
@@ -2229,7 +2238,8 @@ function renderSettings(view) {
       <button class="btn" id="backup">Download backup file</button>
       <button class="btn" id="restore">Restore from backup file</button>
       <input type="file" id="file" accept=".json,application/json" hidden>
-    </div>`;
+    </div>
+    <p class="muted small center" id="build-info">${esc(buildLabel())}</p>`;
 
   TrafficSettings.render($('#traffic-settings-host'));
   renderPlatformSelector();

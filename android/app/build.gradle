@@ -11,7 +11,8 @@ android {
         applicationId "com.hutchy9999.shiftprofit"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 4
+        // Cloud builds pass -PappVersionCode (100 + the build number) so every build is a higher version than the last.
+        versionCode((project.findProperty('appVersionCode') ?: '4').toString().toInteger())
         versionName "0.1.3-trial"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
@@ -42,7 +43,7 @@ android {
         cloud {
             initWith release
             applicationIdSuffix ".cloud"
-            versionNameSuffix "-cloud"
+            versionNameSuffix "-cloud" + (project.hasProperty('buildLabel') ? ".${project.property('buildLabel')}" : "")
             signingConfig signingConfigs.cloud
             matchingFallbacks = ['release']
         }

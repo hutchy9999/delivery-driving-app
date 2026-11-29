@@ -37,7 +37,7 @@ jobs:
           npm ci --no-audit --no-fund
           npm run android:sync
       - name: Build the side-by-side APK
-        run: ./android/gradlew -p android assembleCloud --no-daemon
+        run: ./android/gradlew -p android assembleCloud --no-daemon -PappVersionCode=$((100 + GITHUB_RUN_NUMBER)) -PbuildLabel=$GITHUB_RUN_NUMBER
       - name: Check the APK is signed and holds the new screens
         run: |
           APK=android/app/build/outputs/apk/cloud/app-cloud.apk

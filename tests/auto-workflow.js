@@ -31,6 +31,10 @@ const offerText='18:21 Mt\n£4.64\nIncludes bonus\n1.9 mi - 2 stops\n1 pickup: E
  await page.goto(base+'#settings');assert.equal(await page.locator('[data-workflow]').count(),3);assert.equal(await page.locator('[data-workflow=auto]').getAttribute('aria-pressed'),'true');
  await page.click('[data-workflow=simple]');assert.equal(await page.evaluate(()=>workflowMode()),'simple');await page.goto(base+'#order');await page.locator('#take').waitFor();
  await page.goto(base+'#settings');await page.click('[data-workflow=auto]');await page.goto(base+'#order');await page.locator('#upload-card').waitFor();assert.equal(await page.locator('#take').count(),0);
+ // Settings says which build is installed, so an old APK can be told from a new one.
+ await page.goto(base+'#settings');assert.equal((await page.textContent('#build-info')).trim(),'Browser version','no build stamp outside the APK');
+ await page.evaluate(()=>{window.APP_BUILD={run:'9',commit:'abc1234',builtAt:'2026-11-29T19:20:00Z'};render();});assert.match(await page.textContent('#build-info'),/^Android app · build 9 \(abc1234\) · built /,'APK build number and commit');
+ await page.evaluate(()=>{delete window.APP_BUILD;render();});
  // The workflow is part of a backup and restored with it.
  await page.goto(base+'#settings');const download=page.waitForEvent('download');await page.click('#backup');const backup=JSON.parse(require('node:fs').readFileSync(await(await download).path(),'utf8'));assert.equal(backup.workflowMode,'auto');
  assert.deepEqual(errors,[]);await ctx.close();
