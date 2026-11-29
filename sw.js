@@ -4,7 +4,7 @@
 // Bump VERSION when changing the list of files.
 const VERSION = 'v34';
 const CACHE = 'shift-profit-' + VERSION;
-const FILES = ['./', 'index.html', 'style.css', 'calc.js', 'offer-ocr.js', 'eta-model.js', 'traffic-model.js', 'traffic-settings.js', 'traffic.js', 'privacy.html', 'terms.html', 'areas.js', 'areas-ui.js', 'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css', 'app.js', 'manifest.webmanifest',
+const FILES = ['./', 'index.html', 'style.css', 'calc.js', 'diagnostics.js', 'offer-ocr.js', 'eta-model.js', 'traffic-model.js', 'traffic-settings.js', 'traffic.js', 'privacy.html', 'terms.html', 'areas.js', 'areas-ui.js', 'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css', 'app.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png'];
 const TIMEOUT_MS = 4000;
 // The offline screenshot reader (~15 MB) lives in its own cache that survives app updates,
