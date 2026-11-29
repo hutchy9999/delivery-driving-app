@@ -1580,7 +1580,7 @@ function renderOffer(view) {
     $('#order-result').innerHTML = `
       <div class="offer-verdict ${r.grade}">
         <p class="offer-meta">${money(fee)} offer · <b id="offer-total-time">${Math.round(r.mins)} min</b> <span>${usingEta ? `total time (Just Eat ETAs${etaState.learned ? `, ${etaState.learned.offset >= 0 ? '+' : '−'}${num(Math.abs(etaState.learned.offset))} min learned` : ''})` : usingTraffic ? 'total job time (est.)' : basicTotal ? 'total time (basic)' : r.estimated ? 'estimated' : 'from offer'}</span></p>
-        <div class="offer-rate">${money(r.hourly)}<small>${usingTraffic||basicTotal||usingEta?'/hr effective profit':'/hr profit'}</small></div>
+        <div class="offer-rate">${money(r.hourly)}<small>${usingTraffic||basicTotal||usingEta?'/hr effective profit':'/hr profit'} · after ${money(r.costs)} costs</small></div>
         <div class="verdict"><span class="verdict-icon" aria-hidden="true">${icon}</span>${word}</div>
         ${waitLines.length ? `<p class="offer-wait small" id="offer-wait">${waitLines.join('<br>')}</p>` : ''}
       </div>`;
