@@ -47,6 +47,8 @@ const SCREENS = [
   ['place detail (spot)', seed(), '#place/n'],
   ['place detail (no spot)', seed(), '#place/x'],
   ['settings', seed(), '#settings'],
+  ['learning (empty)', null, '#learning'],
+  ['learning (with data)', seed({'sp.offers':JSON.stringify(Array.from({length:6},(_,i)=>({id:'o'+i,at:new Date(Date.now()-86400000).toISOString(),shiftId:'live',fee:i<3?7:3,miles:2,shown:20,base:20}))),'sp.deliveries':JSON.stringify(Array.from({length:3},(_,i)=>({id:'lj'+i,shiftId:'old',fee:'7',miles:'2',acceptedAt:new Date(Date.now()-3*86400000).toISOString(),completedAt:new Date(Date.now()-3*86400000+1200000).toISOString(),source:'summary',timeSource:'gps'})))}), '#learning'],
 ];
 const SIZES = [['Pixel 7 (412px)', 412], ['small phone (320px)', 320], ['large text (≈150%)', 275]];
 (async () => {

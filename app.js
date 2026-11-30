@@ -343,7 +343,7 @@ function render() {
   window.scrollTo(0, 0);
   const [route, id] = location.hash.slice(1).split('/');
   const view = $('#view');
-  const tab = { order: 'order', areas: 'places', places: 'places', place: 'places', history: 'history', shift: 'history', edit: 'history', 'delivery-edit': 'history', add: 'history', settings: 'settings' }[route] || 'home';
+  const tab = { order: 'order', areas: 'places', places: 'places', place: 'places', history: 'history', shift: 'history', edit: 'history', 'delivery-edit': 'history', add: 'history', settings: 'settings', learning: 'settings' }[route] || 'home';
   document.querySelectorAll('.tab').forEach((b) => {
     b.classList.toggle('active', b.dataset.tab === tab);
     if (b.dataset.tab === tab) b.setAttribute('aria-current', 'page');
@@ -362,6 +362,7 @@ function render() {
     case 'areas': return renderAreas(view);
     case 'place': return renderPlace(view, id);
     case 'history': return renderHistory(view);
+    case 'learning': return renderLearning(view);
     case 'settings': return renderSettings(view);
     default: return renderHome(view);
   }
@@ -2119,6 +2120,7 @@ function renderSettings(view) {
     </label>`;
 
   view.innerHTML = `
+    <a class="btn" id="learning-link" href="#learning">How it’s learning</a>
     <section class="card">
       <h2>Job workflow</h2>
       <div class="chips three workflow" role="group" aria-label="Job workflow">
