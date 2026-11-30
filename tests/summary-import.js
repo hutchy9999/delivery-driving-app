@@ -7,15 +7,17 @@ const file=name=>({name,mimeType:'image/png',buffer:Buffer.from('synthetic image
 const first=`18:28\nFriday 27 November\n£17.52\nTotal Earnings\nTransit Pay\n£13.65\nBonus\n£2.87\nReimbursements Pay\n£0.00\nTips\n£1.00\nDelivery Runs\n#5732 11111 Delivered\nMcDonald's® - Openshaw Manchester\n£4.66 >\n(McDonald's® - Openshaw\nManchester)\n#5732 22222 Delivered\nMcDonald's® - Openshaw Manchester\n£5.94 >\n(McDonald's® - Openshaw\nManchester)`;
 const second=`#5732 22222 Delivered\nMcDonald's® - Openshaw Manchester £5.94 >\n#5731 33333 Delivered\n#5731 44444 Delivered\nMcDonald's® - Openshaw Manchester £6.92 >\n(McDonald's® - Openshaw\nManchester)`;
 const texts={'a.png':first,'b.png':second};
+// The summaries are for Friday 27 November, so the page's clock is set to that day.
+const NOW=Date.UTC(2026,10,27,18,40);
 const PICK="McDonald's® - Openshaw, Lime Square, Manchester M11 1DA";
 (async()=>{const browser=await chromium.launch();try{
  for(const withGps of [false,true]){
   const context=await browser.newContext({...devices['Pixel 7'],serviceWorkers:'block'});
   const bulk=[];
   await context.route('https://api.postcodes.io/**',route=>{const body=route.request().postDataJSON?.()||{};bulk.push(body.postcodes||[]);const at={'M11 1DA':[53.5,-2.2],'M18 8QB':[53.51,-2.21],'M11 2AB':[53.55,-2.3]};return route.fulfill({contentType:'application/json',body:JSON.stringify({status:200,result:(body.postcodes||[]).map(q=>({query:q,result:at[q]?{latitude:at[q][0],longitude:at[q][1]}:null}))})});});
-  const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
+  const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());await page.clock.install({time:NOW});
   await page.goto(base);
-  const start=Date.now()-4*3600000;
+  const start=NOW-4*3600000;
   await page.evaluate(({start,PICK,withGps})=>{
    const at=m=>new Date(start+m*60000).toISOString();
    localStorage.clear();
@@ -43,7 +45,7 @@ const PICK="McDonald's® - Openshaw, Lime Square, Manchester M11 1DA";
   await page.setInputFiles('#summary-files',[file('a.png'),file('b.png')]);
   await page.waitForFunction(()=>document.querySelector('#summary-import').dataset.state==='done');
   const result=await page.textContent('#summary-result');
-  assert.match(result,/4 runs? ·|3 runs? ·/,'runs counted once even though they overlap');assert.match(result,/£17\.52 · matches Just Eat’s total/);assert.match(result,/3 matched to offers you checked/);assert.match(result,/0 with pay only/);assert.match(result,/1 offer not taken/);
+  assert.match(result,/All 3 jobs found/,'runs counted once even though they overlap');assert.match(result,/Matches Just Eat’s total/);assert.match(result,/3 matched to offers you checked/);assert.match(result,/0 with pay only/);assert.match(result,/1 offer not taken/);
   assert.equal(await page.inputValue('[name=earnings]'),'17.52','earnings come from the summary');
   if(withGps)assert.match(result,/GPS confirmed the finish time of 3 jobs/);else assert.doesNotMatch(result,/GPS/);
   assert.equal(bulk.length>0,withGps,'postcodes are only looked up when there is a GPS trace to compare');if(withGps)assert.ok(bulk.every(list=>list.length>=1)&&bulk.length===1,'one bulk request for all postcodes');
@@ -65,20 +67,36 @@ const PICK="McDonald's® - Openshaw, Lime Square, Manchester M11 1DA";
   assert.deepEqual(errors,[]);await context.close();
  }
  // Edge cases on one page: wrong day, missing screenshot, unreadable image, re-import, more than five files.
- const context=await browser.newContext({...devices['Pixel 7'],serviceWorkers:'block'});const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
- await page.goto(base);const start=Date.now()-3*3600000;
+ const context=await browser.newContext({...devices['Pixel 7'],serviceWorkers:'block'});const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());await page.clock.install({time:NOW});
+ await page.goto(base);const start=NOW-3*3600000;
  await page.evaluate(({start,PICK})=>{localStorage.clear();localStorage['sp.active']=JSON.stringify({id:'live',start:new Date(start).toISOString()});localStorage['sp.offers']=JSON.stringify([{id:'o1',at:new Date(start+600000).toISOString(),shiftId:'live',fee:4.64,miles:1.9,pickup:PICK,dropoffs:[],base:20,shown:26}]);},{start,PICK});
  await page.goto(base+'#home');await page.goto(base+'#end');await page.locator('#summary-import').waitFor();
  await page.evaluate(({texts})=>{window.seen=[];OfferOCR.recognize=async file=>{seen.push(file.name);if(file.name==='bad.png')throw Error('unreadable');return {text:texts[file.name]||texts['a.png'],confidence:90};};},{texts});
  // Only the first five of many files are read.
  await page.setInputFiles('#summary-files',['1','2','3','4','5','6','7'].map(n=>file(n+'.png')));await page.waitForFunction(()=>document.querySelector('#summary-import').dataset.state==='done');assert.equal(await page.evaluate(()=>seen.length),5,'at most five screenshots are read');
  // Only the first screenshot: the runs don't reach the total, so the user is told how much is missing.
- await page.setInputFiles('#summary-files',[file('a.png')]);await page.waitForFunction(()=>document.querySelector('#summary-result')&&!document.querySelector('#summary-result').hidden&&/isn’t in these screenshots yet/.test(document.querySelector('#summary-result').textContent)||false,null,{timeout:15000}).catch(()=>{});
- let result=await page.textContent('#summary-result');assert.match(result,/£\d+\.\d\d of the £17\.52 total isn’t in these screenshots yet/);assert.match(result,/shift started on a different day/,'a summary from another day is flagged');
+ await page.setInputFiles('#summary-files',[file('a.png')]);await page.waitForFunction(()=>document.querySelector('#summary-result')&&!document.querySelector('#summary-result').hidden&&/isn’t in these screenshots/.test(document.querySelector('#summary-result').textContent)||false,null,{timeout:15000}).catch(()=>{});
+ let result=await page.textContent('#summary-result');assert.match(result,/£\d+\.\d\d isn’t in these screenshots/);assert.match(result,/kept as “Other earnings”/,'the gap is explained');
  // A page that can't be read.
  await page.setInputFiles('#summary-files',[file('bad.png')]);await page.waitForFunction(()=>document.querySelector('#summary-import').dataset.state==='error');assert.match(await page.textContent('#summary-status'),/Could not read these screenshots/);
  // Shift can still be saved without any summary.
  await page.fill('[name=earnings]','40');await page.fill('[name=miles]','20');await page.click('#f button[type=submit]');await page.waitForFunction(()=>location.hash.startsWith('#shift/'));assert.equal(await page.evaluate(()=>JSON.parse(localStorage['sp.deliveries']||'[]').length),0,'finishing without a summary creates no jobs');
+ // The Just Eat total is the shift total: it replaces a typed figure, and a missing screenshot is kept as "Other earnings".
+ await page.goto(base+'#home');await page.evaluate(({start,PICK})=>{localStorage.clear();localStorage['sp.active']=JSON.stringify({id:'live2',start:new Date(start).toISOString()});},{start,PICK});await page.goto(base+'#end');await page.locator('#summary-import').waitFor();
+ await page.evaluate(({texts})=>{OfferOCR.recognize=async file=>({text:texts[file.name]||texts['a.png'],confidence:90});},{texts});
+ await page.fill('[name=earnings]','99');await page.fill('[name=miles]','5');
+ await page.setInputFiles('#summary-files',[file('a.png')]);await page.waitForFunction(()=>document.querySelector('#summary-import').dataset.state==='done');
+ assert.equal(await page.locator('#summary-import').getAttribute('data-outcome'),'missing');assert.equal(await page.inputValue('[name=earnings]'),'17.52','the typed 99 is replaced by the Just Eat total');assert.equal(await page.locator('[name=earnings]').evaluate(el=>el.readOnly),true,'the total is locked to the summary');
+ await page.click('#f button[type=submit]');await page.waitForFunction(()=>location.hash.startsWith('#shift/'));
+ const withOther=await page.evaluate(()=>JSON.parse(localStorage['sp.shifts'])[0]);assert.equal(withOther.earnings,17.52);assert.ok(withOther.otherEarnings>0&&withOther.otherEarnings<17.52,'the gap is kept as other earnings: '+withOther.otherEarnings);
+ const jobsSum=await page.evaluate(()=>JSON.parse(localStorage['sp.deliveries']).reduce((t,d)=>t+Number(d.fee),0));assert.ok(Math.abs(jobsSum+withOther.otherEarnings-17.52)<0.011,'jobs plus other earnings add up to the total: '+jobsSum+' + '+withOther.otherEarnings);
+ // A summary for another day is flagged and not used.
+ await page.clock.setSystemTime(new Date('2026-11-30T18:40:00Z'));
+ await page.goto(base+'#home');await page.evaluate(()=>{localStorage.clear();localStorage['sp.active']=JSON.stringify({id:'live3',start:new Date(Date.now()-3*3600000).toISOString()});});await page.goto(base+'#end');await page.locator('#summary-import').waitFor();
+ await page.evaluate(({texts})=>{OfferOCR.recognize=async file=>({text:texts[file.name]||texts['a.png'],confidence:90});},{texts});
+ await page.setInputFiles('#summary-files',[file('a.png'),file('b.png')]);await page.waitForFunction(()=>document.querySelector('#summary-import').dataset.state==='done');
+ assert.equal(await page.locator('#summary-import').getAttribute('data-outcome'),'day');assert.match(await page.textContent('#summary-result'),/This summary is for Friday 27 November/);assert.equal(await page.locator('[name=earnings]').evaluate(el=>el.readOnly),false,'a wrong-day summary does not lock the total');
+ await page.fill('[name=earnings]','30');await page.fill('[name=miles]','5');await page.click('#f button[type=submit]');await page.waitForFunction(()=>location.hash.startsWith('#shift/'));assert.equal(await page.evaluate(()=>JSON.parse(localStorage['sp.deliveries']||'[]').length),0,'a wrong-day summary creates no jobs');
  assert.deepEqual(errors,[]);
  console.log('Summary import passed: up to five screenshots, completeness check, wrong day, unreadable image, matching to offers, declined offers, GPS finish times/waits/branches, and saving without a summary.');
 }finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

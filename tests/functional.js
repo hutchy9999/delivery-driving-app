@@ -70,7 +70,7 @@ const ok = (cond, msg) => { if (cond) pass++; else { fail++; console.log('FAIL:'
   // 4. start, cancel (dismiss + accept)
   await p.fill('#odo', '48210'); await tap('#start');
   ok(await p.isVisible('#end'), 'active shift shown');
-  ok((await p.textContent('.active-shift')).includes('48210'), 'start odometer shown');
+  ok((await p.textContent('main')).includes('48210'), 'start odometer shown');
   dialogAnswer = false; await tap('#cancel');
   ok(await p.isVisible('#end'), 'cancel dismissed keeps shift');
   dialogAnswer = true; await tap('#cancel');
@@ -128,7 +128,7 @@ const ok = (cond, msg) => { if (cond) pass++; else { fail++; console.log('FAIL:'
   // 8. done -> home summaries
   await tap('#done'); ok(await hash() === '#home', 'done goes home');
   ok((await p.textContent('#net-today')).includes('Net earnings today') && !(await p.textContent('main')).includes('Saved shift summaries'), 'net earnings card only, no saved summaries fold-out');
-  ok((await p.getAttribute('#odo', 'placeholder')) === 'Last: 48240', 'last odometer hint');
+  ok((await p.inputValue('#odo')) === '48240' && (await p.getAttribute('#odo', 'placeholder')) === 'Last: 48240', 'last odometer prefilled');
   ok(await p.evaluate(() => scrollY) === 0, 'new screen opens at the top');
   ok((await p.textContent('#net-today .net-total')).includes('£66.45'), 'net earnings today: ' + await p.textContent('#net-today .net-total'));
 
@@ -364,13 +364,13 @@ const ok = (cond, msg) => { if (cond) pass++; else { fail++; console.log('FAIL:'
   await p.evaluate(() => { const a = JSON.parse(localStorage['sp.active']); a.start = new Date(Date.now() - 2 * 3600e3).toISOString(); localStorage['sp.active'] = JSON.stringify(a); });
   await p.reload(); await p.waitForTimeout(100);
   await tap('#end');
-  ok((await p.textContent('main')).includes('all apps'), 'earnings label covers all apps');
+  ok((await p.textContent('main')).includes('Just Eat summary'), 'earnings label says the total comes from the Just Eat summary');
   // Draft survives the app being closed; Finished time isn't frozen
   await p.fill('[name=earnings]', '55.5'); await p.fill('[name=endOdo]', '999');
   await p.reload(); await p.waitForTimeout(150);
   ok(await p.inputValue('[name=earnings]') === '55.5' && await p.inputValue('[name=endOdo]') === '999', 'end-shift typing survives a reload');
   ok(!('end' in (await ls('sp.active')).draft), 'finished time not frozen in the draft');
-  await p.fill('[name=miles]', '20'); await p.fill('[name=startOdo]', ''); await p.fill('[name=endOdo]', '');
+  await p.evaluate(() => { const d = document.querySelector('#more-details'); if (d) d.open = true; }); await p.fill('[name=miles]', '20'); await p.fill('[name=startOdo]', ''); await p.fill('[name=endOdo]', '');
   await p.fill('[name=miles]', '20');
   await tap('#f button[type=submit]');
   const saved = (await ls('sp.shifts'))[0];

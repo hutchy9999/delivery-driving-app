@@ -60,7 +60,7 @@ const rev=calc.calcShiftReview({...shift,breaks:[{start:iso(12),end:iso(13)}]},[
  for(const withBreak of [false,true]){
   const ctx=await browser.newContext({...devices['Pixel 7'],serviceWorkers:'block'});
   await ctx.route('https://api.postcodes.io/**',route=>{const body=route.request().postDataJSON?.()||{};const at={'M11 1DA':[53.5,-2.2],'M18 8QB':[53.51,-2.21]};return route.fulfill({contentType:'application/json',body:JSON.stringify({status:200,result:(body.postcodes||[]).map(q=>({query:q,result:at[q]?{latitude:at[q][0],longitude:at[q][1]}:null}))})});});
-  const p=await ctx.newPage();p.on('dialog',d=>d.accept());await p.goto(base);const start=Date.now()-3*3600000;
+  const p=await ctx.newPage();p.on('dialog',d=>d.accept());await p.clock.install({time:new Date('2026-11-27T18:40:00Z')});await p.goto(base);const start=Date.UTC(2026,10,27,18,40)-3*3600000;
   await p.evaluate(({start,PICK,withBreak})=>{const at=m=>new Date(start+m*60000).toISOString();localStorage.clear();
    localStorage['sp.offers']=JSON.stringify([{id:'o1',at:at(10),shiftId:'live',fee:4.64,miles:1.9,pickup:PICK,dropoffs:['16 Cheddar Street, M18 8QB'],base:20,shown:26}]);
    localStorage['sp.active']=JSON.stringify({id:'live',start:at(0),...(withBreak?{breaks:[{start:at(15),end:at(45)}]}:{})});localStorage['sp.settings']=JSON.stringify({fuelPrice:1.4,mpg:45,maintPence:5,insurancePerHour:1.16,handoverMins:3});

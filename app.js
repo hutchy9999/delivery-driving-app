@@ -661,11 +661,18 @@ function netEarningsCard() {
 // Automatic workflow: there is no live earnings figure during the shift (jobs are built at the end), so show what is happening instead.
 function autoShiftCard() {
   const id = store.active?.id, checked = store.offers.filter((o) => id && o.shiftId === id).length;
-  return `<section class="card auto-shift" id="auto-shift">
-    <h2>Shift in progress</h2>
-    <div class="big" id="offers-checked">${checked} offer${checked === 1 ? '' : 's'} checked</div>
-    <p class="muted small">Upload each offer on the Offer tab. When you end the shift, upload your Just Eat summary and your jobs, pay and waits are worked out for you.</p>
+  return `<section class="auto-shift" id="auto-shift">
+    <div class="muted" id="offers-checked">${checked} offer${checked === 1 ? '' : 's'} checked</div>
+    <p class="reminder small">Upload your Just Eat summary when you end the shift.</p>
   </section>`;
+}
+
+// One tap to your learning page: how your profit per hour is moving.
+function learningRow() {
+  const hourly = LearningModel.summarise({ shifts: store.shifts, deliveries: store.deliveries, offers: store.offers, places: store.places, settings: store.settings }).hourly;
+  if (!hourly.shifts) return '';
+  const change = hourly.change === null ? '' : ` · ${hourly.change >= 0 ? 'up' : 'down'} ${money(Math.abs(hourly.change))}`;
+  return `<a class="row-link" id="learning-row" href="#learning"><span class="row-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 18l4-6 4 3 4-8 4 5"/></svg></span><span class="row-text"><b>Last ${hourly.shifts >= 5 ? 5 : hourly.shifts} shift${hourly.shifts === 1 ? '' : 's'}</b><small>${money(hourly.recent)}/hr profit${change}</small></span><svg class="row-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a>`;
 }
 
 function hasUnfinishedOrder() {
@@ -707,14 +714,17 @@ function renderHome(view) {
     // On a break the clock counts the break; otherwise it shows time worked (breaks taken out).
     const clockText = () => onBreak ? duration((Date.now() - new Date(active.breaks[active.breaks.length - 1].start)) / 3600000) : duration(workedHours(active, Date.now()));
     view.innerHTML = `
-      ${workflowMode() === 'auto' ? autoShiftCard() : netEarningsCard()}
       <div class="card active-shift compact-active" data-break="${onBreak}">
-        <div class="active-heading"><div><b>${onBreak ? 'On a break' : 'On shift'} · <span id="clock">${clockText()}</span></b><small>${onBreak ? 'Break time isn’t counted in your hours' : `Started ${timeLabel(active.start)} · all platforms${breaksSoFar >= 1 ? ` · breaks ${Math.round(breaksSoFar)}m` : ''}`}</small></div><button class="btn danger-outline" id="end">End shift</button>
-        </div>
-        <button class="btn ${onBreak ? 'primary huge' : ''} break-btn" type="button" id="break">${onBreak ? 'Resume shift' : 'On a break'}</button>
+        <div class="active-heading"><div><b><span class="state">${onBreak ? 'On a break' : 'On shift'}</span><span class="sep"> · </span><span id="clock">${clockText()}</span></b><small>${onBreak ? 'Break time isn’t counted in your hours' : `Started ${timeLabel(active.start)} · all platforms${breaksSoFar >= 1 ? ` · breaks ${Math.round(breaksSoFar)}m` : ''}`}</small></div></div>
+        ${workflowMode() === 'auto' ? autoShiftCard() : ''}
         <details class="shift-options"><summary aria-label="Shift options">•••</summary><div class="shift-options-panel">${active.startOdo ? `<p class="small muted">Starting odometer: ${esc(active.startOdo)}</p>` : ''}<button class="btn link danger-outline" id="cancel">Cancel this shift</button></div></details>
-        ${hasUnfinishedOrder() ? '<a class="btn resume-order" href="#order">Continue current order →</a>' : ''}
-        ${longShiftNote(active)}
+      </div>
+      ${workflowMode() === 'auto' ? '' : netEarningsCard()}
+      ${hasUnfinishedOrder() ? '<a class="btn resume-order" href="#order">Continue current order →</a>' : ''}
+      ${longShiftNote(active)}
+      <div class="bottom-actions ${onBreak ? 'on-break' : ''}">
+        <button class="btn ${onBreak ? 'primary huge' : 'tonal'} break-btn" type="button" id="break">${onBreak ? 'Resume shift' : 'On a break'}</button>
+        <button class="btn danger-tonal" id="end">End shift</button>
       </div>
       ${settingsNote}`;
     timer = setInterval(() => {
@@ -739,14 +749,13 @@ function renderHome(view) {
 
   view.innerHTML = `
     ${netEarningsCard()}
-    <div class="card shift-start">
-      <button class="btn primary" id="start">Start shift</button>
-      <label class="field">
-        <span>Starting odometer <small>(optional)</small></span>
-        <input id="odo" type="number" inputmode="decimal" placeholder="${lastOdo ? 'Last: ' + esc(lastOdo) : 'e.g. 48210'}">
-      </label>
-    </div>
+    <label class="field odo-field">
+      <span>Starting odometer <small>${lastOdo ? 'from your last shift' : '(optional)'}</small></span>
+      <input id="odo" type="number" inputmode="decimal" value="${esc(lastOdo)}" placeholder="${lastOdo ? 'Last: ' + esc(lastOdo) : 'e.g. 48210'}">
+    </label>
+    ${learningRow()}
     ${settingsNote}
+    <div class="bottom-actions"><button class="btn primary huge" id="start">Start shift</button></div>
     `;
 
   $('#start').onclick = () => {
@@ -802,7 +811,7 @@ function setupSummaryImport(shift, read, f) {
     const chosen = [...input.files].slice(0, SUMMARY_MAX), mine = ++run;
     if (!chosen.length) return;
     if (!window.OfferOCR?.recognize) { status.textContent = 'The screenshot reader is unavailable. Refresh the app, then try again.'; setState('error'); return; }
-    imported = null; result.hidden = true; setState('working'); setBar(0);
+    imported = null; result.hidden = true; delete card.dataset.outcome; f.earnings.readOnly = false; setState('working'); setBar(0);
     const parts = [];
     try {
       for (let i = 0; i < chosen.length; i++) {
@@ -829,19 +838,27 @@ function setupSummaryImport(shift, read, f) {
       const plan = ImportModel.plan({ runs: summary.runs, offers, evidence, shift: { id: shift.id, start: s.start, end: s.end || new Date().toISOString() },
         existing: store.deliveries.flatMap((d) => d.summaryIds || []), places: store.places, platform, settings: store.settings, newId, matchPlace: TrafficModel.matchPlace });
       imported = { summary, plan };
-      const c = plan.counts, lines = [];
-      if (summary.total === null) lines.push(`${summary.orders} order${summary.orders === 1 ? '' : 's'} read · ${money(summary.sum / 100)}. No total found: include the screenshot with “Total Earnings” at the top.`);
-      else if (summary.missing === 0) lines.push(`✓ ${c.runs + plan.skipped} run${c.runs + plan.skipped === 1 ? '' : 's'} · ${money(summary.sum / 100)} · matches Just Eat’s total`);
-      else if (summary.missing > 0) lines.push(`⚠ ${money(summary.missing / 100)} of the ${money(summary.total / 100)} total isn’t in these screenshots yet. Upload more (up to ${SUMMARY_MAX}, select them together).`);
-      else lines.push(`⚠ These runs add up to ${money(-summary.missing / 100)} more than the stated total. Check they are all from the same day.`);
-      if (!sameDay(summary.day, s.start)) lines.push(`⚠ This summary is for ${summary.day.text}, but this shift started on a different day.`);
-      lines.push(`${c.matched} matched to offers you checked · ${c.unmatched} with pay only (no offer screenshot) · ${c.declined} offer${c.declined === 1 ? '' : 's'} not taken` + (c.uncertain ? ` · ${c.uncertain} pairing${c.uncertain === 1 ? '' : 's'} uncertain` : ''));
-      if (c.gps) lines.push(`GPS confirmed the finish time of ${c.gps} job${c.gps === 1 ? '' : 's'}`);
-      if (plan.skipped) lines.push(`${plan.skipped} already imported or not delivered`);
-      result.innerHTML = lines.map((l) => `<p>${esc(l)}</p>`).join(''); result.hidden = false;
-      if (summary.total !== null) {
-        if (f.earnings.value.trim() === '' || autoEarnings) { f.earnings.value = (summary.total / 100).toFixed(2); autoEarnings = true; f.earnings.dispatchEvent(new Event('input', { bubbles: true })); }
-        else result.insertAdjacentHTML('beforeend', `<p>Just Eat total ${money(summary.total / 100)} (the total you typed was kept)</p>`);
+      const c = plan.counts, found = c.runs + plan.skipped, plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+      const dayOk = sameDay(summary.day, s.start);
+      let banner;
+      if (!dayOk) banner = { kind: 'day', head: `This summary is for ${summary.day.text}`, sub: 'This shift started on a different day, so this summary is not used. Choose the right day’s summary, or save without it.' };
+      else if (summary.total === null) banner = { kind: 'missing', head: 'No total found', sub: 'Include the screenshot with “Total Earnings” at the top.' };
+      else if (summary.missing === 0) banner = { kind: 'ok', head: `All ${plural(found, 'job')} found`, sub: `Matches Just Eat’s total${c.declined ? ` · ${plural(c.declined, 'offer')} you declined` : ''}` };
+      else if (summary.missing > 0) banner = { kind: 'missing', head: `${money(summary.missing / 100)} isn’t in these screenshots`, sub: `${plural(found, 'job')} found. Add another screenshot (up to ${SUMMARY_MAX}, select them together) to find the rest. Or save now: the ${money(summary.missing / 100)} is kept as “Other earnings”, so your total stays ${money(summary.total / 100)}.` };
+      else banner = { kind: 'missing', head: `These jobs add up to ${money(-summary.missing / 100)} more than the total`, sub: 'Check they are all from the same day.' };
+      const detail = [];
+      if (dayOk) {
+        detail.push(`${c.matched} matched to offers you checked · ${c.unmatched} with pay only (no offer screenshot) · ${plural(c.declined, 'offer')} not taken` + (c.uncertain ? ` · ${plural(c.uncertain, 'pairing')} uncertain` : ''));
+        if (c.gps) detail.push(`GPS confirmed the finish time of ${plural(c.gps, 'job')}`);
+        if (plan.skipped) detail.push(`${plan.skipped} already imported or not delivered`);
+      }
+      card.dataset.outcome = banner.kind;
+      result.innerHTML = `<div class="summary-banner ${banner.kind}" role="status"><b>${esc(banner.head)}</b><span>${esc(banner.sub)}</span></div>` + detail.map((l) => `<p class="summary-detail">${esc(l)}</p>`).join(''); result.hidden = false;
+      if (!dayOk) { imported = null; f.earnings.readOnly = false; }
+      else if (summary.total !== null) {
+        // The Just Eat total is the shift's total: the typed figure is replaced, and any difference to the job rows is kept as "Other earnings".
+        f.earnings.value = (summary.total / 100).toFixed(2); f.earnings.readOnly = true; autoEarnings = true;
+        f.earnings.dispatchEvent(new Event('input', { bubbles: true }));
       }
       status.textContent = `Summary read — ${summary.orders} order${summary.orders === 1 ? '' : 's'}`; setState('done');
     } catch (error) {
@@ -850,7 +867,8 @@ function setupSummaryImport(shift, read, f) {
     } finally { input.value = ''; }
   };
   setState('idle');
-  return { apply() {
+  return { other() { return imported && imported.summary.total !== null && imported.summary.missing > 0 ? imported.summary.missing / 100 : 0; },
+  apply() {
     if (!imported) return 0;
     const { plan } = imported;
     if (plan.newPlaces.length) store.places = [...store.places, ...plan.newPlaces];
@@ -895,24 +913,24 @@ function renderShiftForm(view, mode, id) {
         <input name="note" type="text" value="${esc(shift.note)}" maxlength="120"></label>`;
   const heading = { end: 'End shift', add: 'Add a past shift', edit: 'Edit shift' }[mode];
   view.innerHTML = `
-    <h2>${heading}</h2>
-    <form id="f" class="card" novalidate>
+    <form id="f" class="end-form" novalidate>
       ${mode === 'end' ? `<section class="summary-import" id="summary-import" data-state="idle" aria-labelledby="summary-heading">
-        <h3 id="summary-heading">Just Eat shift summary</h3>
-        <p class="muted small">Your Just Eat earnings summary: up to ${SUMMARY_MAX} screenshots, selected together.</p>
+        <h2 id="summary-heading">Add your Just Eat summary</h2>
+        <p class="muted small">Today’s earnings summary: up to ${SUMMARY_MAX} screenshots, selected together.</p>
         <input id="summary-files" class="sr-file" type="file" multiple accept="image/png,image/jpeg,image/webp,image/bmp">
         <label class="btn primary upload-btn" for="summary-files" id="summary-btn">Upload summary screenshots</label>
         <div class="upload-bar" id="summary-bar" role="progressbar" aria-label="Reading the summary" aria-valuemin="0" aria-valuemax="100" hidden><span id="summary-bar-fill"></span></div>
         <p class="upload-status small" id="summary-status" role="status">Read on this phone. Never uploaded.</p>
         <div class="summary-result small" id="summary-result" hidden></div>
       </section>` : ''}
-      <label class="field">
-        <span>Total earnings, all apps (£)</span>
+      <label class="field earn-field">
+        <span>${mode === 'end' ? 'Total earnings (£) <small>from your Just Eat summary</small>' : 'Total earnings (£)'}</span>
         <input name="earnings" type="number" inputmode="decimal" step="0.01" min="0" value="${esc(shift.earnings)}" placeholder="e.g. 75.40" required>
       </label>
       ${mode === 'end' ? longShiftNote(store.active) : ''}
       ${mode === 'end' ? `<label class="field"><span>Odometer end</span>
           <input name="endOdo" type="number" inputmode="decimal" value="${esc(shift.endOdo)}"></label>
+        <p class="muted small" id="miles-line" aria-live="polite"></p>
         <details class="more-details" id="more-details"${shift.startOdo ? '' : ' open'}><summary>More details</summary>
           ${startOdoField}${milesField}${startedField}${finishedField}${breaksField}${noteField}
         </details>` : `<div class="pair">${startOdoField}
@@ -921,7 +939,7 @@ function renderShiftForm(view, mode, id) {
       </div>${milesField}${startedField}${finishedField}${breaksField}${noteField}`}
       <div id="preview" class="preview"></div>
       <p id="err" class="error" hidden></p>
-      <button class="btn primary huge" type="submit">${mode === 'end' ? 'Finish & save' : 'Save'}</button>
+      ${mode === 'end' ? '<div class="bottom-actions"><button class="btn primary huge" type="submit">Save shift</button></div>' : '<button class="btn primary huge" type="submit">Save</button>'}
     </form>`;
 
   const f = $('#f');
@@ -956,8 +974,11 @@ function renderShiftForm(view, mode, id) {
   const syncMiles = () => {
     const a = parseFloat(f.startOdo.value), b = parseFloat(f.endOdo.value);
     if (!isNaN(a) && !isNaN(b) && b >= a) f.miles.value = Math.round((b - a) * 10) / 10;
+    const line = $('#miles-line');
+    if (line) line.textContent = f.miles.value !== '' && !isNaN(parseFloat(f.miles.value)) ? `Miles this shift: ${num(parseFloat(f.miles.value))} mi` : '';
   };
 
+  syncMiles();
   f.startOdo.addEventListener('input', syncMiles);
   f.endOdo.addEventListener('input', syncMiles);
   f.addEventListener('input', updatePreview);
@@ -1006,6 +1027,8 @@ function renderShiftForm(view, mode, id) {
 
     // Ending the shift while on a break: the break runs to the finish time.
     if (mode === 'end' && endedOnBreak && s.breaks?.length) s.breaks = s.breaks.map((b, i) => (i === s.breaks.length - 1 ? { ...b, end: s.end } : b));
+    const other = summaryImport?.other?.() || 0;
+    if (other > 0) s.otherEarnings = other; else delete s.otherEarnings;
     summaryImport?.apply();
     const shifts = store.shifts.filter((x) => x.id !== s.id);
     shifts.push(s);
