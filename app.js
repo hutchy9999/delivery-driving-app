@@ -718,7 +718,7 @@ function renderHome(view) {
   if (active) {
     const onBreak = isOnBreak(active), breaksSoFar = breakMinutes(active, Date.now());
     // On a break the clock counts the break; otherwise it shows time worked (breaks taken out).
-    const clockText = () => onBreak ? duration((Date.now() - new Date(active.breaks[active.breaks.length - 1].start)) / 3600000) : duration(workedHours(active, Date.now()));
+    const clockText = () => onBreak ? (() => { const h = (Date.now() - new Date(active.breaks[active.breaks.length - 1].start)) / 3600000; return h < 1 ? `${Math.max(0, Math.floor(h * 60))}m` : duration(h); })() : duration(workedHours(active, Date.now()));
     view.innerHTML = `
       <div class="card active-shift compact-active" data-break="${onBreak}">
         <div class="active-heading"><div><b><span class="state">${onBreak ? 'On a break' : 'On shift'}</span><span class="sep"> · </span><span id="clock">${clockText()}</span></b><small>${onBreak ? 'Break time isn’t counted in your hours' : `Started ${timeLabel(active.start)} · all platforms${breaksSoFar >= 1 ? ` · breaks ${Math.round(breaksSoFar)}m` : ''}`}</small></div></div>
