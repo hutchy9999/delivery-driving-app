@@ -1504,7 +1504,7 @@ function renderOffer(view) {
     const deadline = setTimeout(()=>{window.Diagnostics?.record?.('ocr_timeout',{stage:OfferOCR.stage?.()||'unknown'});stop('Reading reached the 30-second limit. Try again, or type the fee and miles.');},30000);
     offerScreenshotCancel=()=>stop();
     cancelScreenshot.hidden=false;cancelScreenshot.onclick=()=>stop('Reading stopped. Choose a screenshot to try again.','idle');
-    setUpload('working',{stage:'load'});importStatus.textContent='Starting the reader…';$('#offer-warning').hidden=true;
+    setUpload('working',{stage:'load'});importStatus.textContent='Starting the reader…';{const m=$('#manual-entry');m.hidden=true;m.open=false;}$('#offer-warning').hidden=true;
     OfferOCR.read(file,{signal:controller.signal,onProgress:(message,info)=>{if(!done&&f.isConnected){importStatus.textContent=message;setUpload('working',info);}}}).then(result=>{
       if(done || !f.isConnected || store.order.acceptedAt || store.order.step !== 'offer') return;
       const warnings=[...result.warnings];

@@ -59,7 +59,8 @@
       if (m[3]) { if (hour<1||hour>12) continue; hour=hour%12+(/p/i.test(m[3])?12:0); }
       arrivals.push(hour*60+minute);
     }
-    const clocks=lines.filter(line=>!/arrive/i.test(line)).map(line=>line.match(/^(\d{1,2}):(\d{2})\b/)).filter(m=>m&&+m[1]<24&&+m[2]<60).map(m=>+m[1]*60+ +m[2]);
+    // The status-bar clock sits in the first few lines (it can share a line with a map label); the Accept button countdown (0:21) does not count.
+    const clocks=lines.slice(0,15).filter(line=>!/arrive/i.test(line)).map(line=>line.match(/(?<![\d:])(\d{1,2}):(\d{2})(?![\d:])(?!\s*[ap]\.?m)/i)).filter(m=>m&&+m[1]<24&&+m[2]<60).map(m=>+m[1]*60+ +m[2]);
     return {fee,miles,pickup:pickup.join('\n'),dropoffs,arrivals,clocks,warnings};
   }
   // Engine, core and English model ship with the app (vendor/tesseract), so nothing is downloaded from a CDN.
