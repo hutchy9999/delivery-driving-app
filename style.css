@@ -603,11 +603,13 @@ details.card.more-details { padding-top: 0; padding-bottom: 0; }
 .lrn-delta { font-weight: 700; margin: 0 0 10px; }
 .lrn-delta.up, .lrn-impact b.up, .lrn-up { color: var(--pos); }
 .lrn-delta.down, .lrn-impact b.down { color: var(--neg); }
-.lrn-hero svg { width: 100%; height: auto; display: block; }
-.lrn-grid { stroke: var(--border); stroke-width: 1; stroke-dasharray: 3 4; }
-.lrn-axis { fill: var(--muted); font-size: 10px; }
-.lrn-line { fill: none; stroke: var(--accent); stroke-width: 3; stroke-linejoin: round; }
-.lrn-dot { fill: var(--accent); }
+.lrn-chart { position: relative; height: 150px; margin: 24px 4px 34px 44px; }
+.lrn-chart svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.lrn-grid { stroke: var(--border); stroke-width: 1; stroke-dasharray: 3 4; vector-effect: non-scaling-stroke; }
+.lrn-line { fill: none; stroke: var(--accent); stroke-width: 3; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.lrn-dot { position: absolute; width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; border-radius: 50%; background: var(--accent); }
+.lrn-ytick { position: absolute; left: -44px; width: 38px; transform: translateY(-50%); text-align: right; font-size: 13px; color: var(--muted); }
+.lrn-xaxis { position: absolute; left: 0; right: 0; bottom: -28px; display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); }
 .lrn-empty { margin: 8px 0 0; }
 .lrn-pending { display: flex; gap: 10px; align-items: center; margin: 14px 0 0; padding: 10px 12px; border-radius: 12px; background: var(--accent-soft); color: var(--accent-on-soft); font-size: 14px; }
 .lrn-pending span { flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: var(--accent-text); display: grid; place-items: center; font-weight: 800; font-size: 13px; }
@@ -628,7 +630,6 @@ details.card.more-details { padding-top: 0; padding-bottom: 0; }
 .lrn-dotc { flex: none; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 15px; background: var(--accent-soft); color: var(--accent-on-soft); z-index: 1; }
 .lrn-step.done .lrn-dotc { background: var(--accent); color: var(--accent-text); }
 .lrn-step.doing .lrn-dotc { border: 2px solid var(--accent); background: var(--card); color: var(--accent); }
-.lrn-step.locked { opacity: .8; }
 .lrn-step.locked .lrn-dotc { background: transparent; border: 2px dashed var(--muted); color: var(--muted); font-size: 13px; }
 .lrn-st { font-weight: 700; font-size: 16px; }
 .lrn-sd { color: var(--muted); font-size: 14px; line-height: 1.35; margin-top: 2px; }

@@ -8,15 +8,20 @@ function renderLearning(view) {
   const signed = n => `${n >= 0 ? '+' : '−'}£${Math.abs(n).toFixed(2)}`;
 
   // ---- Profit per hour card
+  // The graph is plain HTML around a stretched SVG line, so its labels stay a readable size on any screen.
   function chart(points, key = 'hourly', unit = '£', label = 'Profit per hour') {
-    const W = 340, H = 160, left = 34, right = 8, top = 8, bottom = 20;
     const values = points.map(p => p[key]), step = unit === '£' ? 4 : 2, low = Math.floor(Math.min(...values) / step) * step, high = Math.max(low + 2 * step, Math.ceil(Math.max(...values) / step) * step);
-    const y = v => top + (H - top - bottom) * (1 - (v - low) / (high - low));
-    const x = i => points.length < 2 ? (W + left) / 2 : left + (W - left - right) * i / (points.length - 1);
-    const ticks = [low, (low + high) / 2, high].map(v => `<line x1="${left}" x2="${W - right}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" class="lrn-grid"/><text x="${left - 4}" y="${(y(v) + 4).toFixed(1)}" class="lrn-axis" text-anchor="end">${unit === '£' ? '£' + Math.round(v) : Math.round(v) + 'm'}</text>`).join('');
-    const line = points.map((p, i) => `${x(i).toFixed(1)},${y(p[key]).toFixed(1)}`).join(' ');
-    const last = points.length - 1;
-    return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${label} for your last ${plural(points.length, 'shift')}, latest ${unit === '£' ? money2(points[last][key]) : Math.round(points[last][key] * 10) / 10 + ' minutes'}">${ticks}${points.length > 1 ? `<polyline points="${line}" class="lrn-line"/>` : ''}<circle cx="${x(last).toFixed(1)}" cy="${y(points[last][key]).toFixed(1)}" r="4.5" class="lrn-dot"/><text x="${left}" y="${H - 4}" class="lrn-axis">${points.length > 1 ? 'Older' : ''}</text><text x="${W - right}" y="${H - 4}" class="lrn-axis" text-anchor="end">Latest</text></svg>`;
+    const y = v => 100 * (1 - (v - low) / (high - low));
+    const x = i => points.length < 2 ? 50 : 100 * i / (points.length - 1);
+    const fmt = v => (unit === '£' ? '£' + Math.round(v) : Math.round(v) + 'm');
+    const ticks = [low, (low + high) / 2, high];
+    const last = points.length - 1, latest = unit === '£' ? money2(points[last][key]) : Math.round(points[last][key] * 10) / 10 + ' minutes';
+    const line = points.map((p, i) => `${x(i).toFixed(2)},${y(p[key]).toFixed(2)}`).join(' ');
+    return `<div class="lrn-chart" role="img" aria-label="${label} for your last ${plural(points.length, 'shift')}, latest ${latest}">
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${ticks.map(v => `<line x1="0" x2="100" y1="${y(v).toFixed(2)}" y2="${y(v).toFixed(2)}" class="lrn-grid"/>`).join('')}${points.length > 1 ? `<polyline points="${line}" class="lrn-line"/>` : ''}</svg>
+      ${ticks.map(v => `<span class="lrn-ytick" style="top:${y(v).toFixed(2)}%" aria-hidden="true">${fmt(v)}</span>`).join('')}
+      <span class="lrn-dot" style="left:${x(last).toFixed(2)}%;top:${y(points[last][key]).toFixed(2)}%" aria-hidden="true"></span>
+      <div class="lrn-xaxis" aria-hidden="true"><span>${points.length > 1 ? 'Older' : ''}</span><span>Latest</span></div></div>`;
   }
   const h = L.hourly;
   const hero = h.shifts
@@ -48,7 +53,7 @@ function renderLearning(view) {
 
   // ---- Steps
   const S = L.steps;
-  const step = (state, icon, title, text, progress) => `<div class="lrn-step ${state}"><div class="lrn-dotc" aria-hidden="true">${icon}</div><div><div class="lrn-st">${title}</div><div class="lrn-sd">${text}</div>${progress ? `<div class="lrn-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${progress.pct}"><i style="width:${progress.pct}%"></i></div><div class="lrn-pl">${progress.label}</div>` : ''}</div></div>`;
+  const step = (state, icon, title, text, progress) => `<div class="lrn-step ${state}"><div class="lrn-dotc" aria-hidden="true">${icon}</div><div><div class="lrn-st">${title}</div><div class="lrn-sd">${text}</div>${progress ? `<div class="lrn-bar" role="progressbar" aria-label="${title}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${progress.pct}"><i style="width:${progress.pct}%"></i></div><div class="lrn-pl">${progress.label}</div>` : ''}</div></div>`;
   const marks = { done: '✓', doing: '•', locked: '🔒' };
   const timing = S.timing.state === 'done'
     ? step('done', marks.done, 'Corrects Just Eat’s timing', S.timing.offset === 0 ? 'Their times look about right for you.' : `Adds ${S.timing.offset > 0 ? '+' : '−'}${Math.abs(S.timing.offset)} min to their estimates${S.timing.offset > 0 ? ', because they’re usually optimistic' : ''}.`)
