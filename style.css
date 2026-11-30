@@ -884,3 +884,12 @@ body:has(.area-screen) { padding-bottom: 0; overflow: hidden; }
 .toast .toast-action { pointer-events: auto; background: none; border: none; color: #7be3cf; font: inherit; font-weight: 700; margin-left: 16px; padding: 8px 4px; cursor: pointer; }
 .toast:has(.toast-action) { pointer-events: auto; display: flex; justify-content: space-between; align-items: center; }
 .summary-import, .summary-import[data-state] { border: none; background: none; padding: 0; border-radius: 0; box-shadow: none; }
+
+/* Offer screen: compact instructions, and the details sit under the verdict panel */
+#of.auto-offer .upload-head { padding: 22px 20px; gap: 10px; margin-bottom: 8px; }
+#of.auto-offer .upload-icon { width: 52px; height: 52px; padding: 13px; }
+#of.auto-offer .upload-head p { font-size: 16px; }
+#of.auto-offer.has-result .upload-head { display: none; }
+#of.auto-offer.has-result .upload-card[data-state="idle"] .reading-panel { display: none; }
+.offer-verdict > .offer-meta { margin: 12px 0 0; padding: 14px 16px; background: var(--card); border-radius: 20px; text-align: left; color: var(--text); font-size: 15px; }
+.offer-verdict > .offer-meta b { color: var(--text); }

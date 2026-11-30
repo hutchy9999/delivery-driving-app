@@ -1037,6 +1037,7 @@ function renderOffer(view) {
       if(route)trafficHost.querySelector('.traffic-breakdown').insertAdjacentHTML('beforebegin','<span class="google-attribution" translate="no">Google Maps</span>');
       $('#traffic-retry').onclick=requestTraffic;
     }
+    f.classList.toggle('has-result', !!r);
     if (!r) {
       $('#order-result').innerHTML = `<div class="offer-empty muted">Upload an offer screenshot.<br>Your estimated £/hr appears here.</div>`;
       return;
@@ -1056,8 +1057,8 @@ function renderOffer(view) {
         <div class="hero-panel">
         <div class="verdict"><span class="verdict-icon" aria-hidden="true">${icon}</span>${word}</div>
         <div class="offer-rate">${money(r.hourly)}<small>${usingTraffic||basicTotal||usingEta?'/hr effective profit':'/hr profit'} · after ${money(r.costs)} costs</small></div>
-        <p class="offer-meta">${money(fee)} offer · <b id="offer-total-time">${Math.round(r.mins)} min</b> <span>${usingEta ? `total time (${etaState.source==='stops'?'Just Eat stop times':'Just Eat ETAs'}${etaState.learned ? `, ${etaState.learned.offset >= 0 ? '+' : '−'}${num(Math.abs(etaState.learned.offset))} min learned` : ''})` : usingTraffic ? 'total job time (est.)' : basicTotal ? 'total time (basic)' : r.estimated ? 'estimated' : 'from offer'}</span></p>
         </div>
+        <p class="offer-meta">${money(fee)} offer · <b id="offer-total-time">${Math.round(r.mins)} min</b> <span>${usingEta ? `total time (${etaState.source==='stops'?'Just Eat stop times':'Just Eat ETAs'}${etaState.learned ? `, ${etaState.learned.offset >= 0 ? '+' : '−'}${num(Math.abs(etaState.learned.offset))} min learned` : ''})` : usingTraffic ? 'total job time (est.)' : basicTotal ? 'total time (basic)' : r.estimated ? 'estimated' : 'from offer'}</span></p>
         ${waitLines.length ? `<p class="offer-wait small" id="offer-wait">${waitLines.join('<br>')}</p>` : ''}
         <p class="zone-note small" id="zone-note" hidden></p>
       </div>`;
