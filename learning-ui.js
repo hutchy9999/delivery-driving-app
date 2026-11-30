@@ -8,15 +8,15 @@ function renderLearning(view) {
   const signed = n => `${n >= 0 ? '+' : '−'}£${Math.abs(n).toFixed(2)}`;
 
   // ---- Profit per hour card
-  function chart(points) {
+  function chart(points, key = 'hourly', unit = '£', label = 'Profit per hour') {
     const W = 340, H = 160, left = 34, right = 8, top = 8, bottom = 20;
-    const values = points.map(p => p.hourly), low = Math.floor(Math.min(...values) / 4) * 4, high = Math.max(low + 8, Math.ceil(Math.max(...values) / 4) * 4);
+    const values = points.map(p => p[key]), step = unit === '£' ? 4 : 2, low = Math.floor(Math.min(...values) / step) * step, high = Math.max(low + 2 * step, Math.ceil(Math.max(...values) / step) * step);
     const y = v => top + (H - top - bottom) * (1 - (v - low) / (high - low));
     const x = i => points.length < 2 ? (W + left) / 2 : left + (W - left - right) * i / (points.length - 1);
-    const ticks = [low, (low + high) / 2, high].map(v => `<line x1="${left}" x2="${W - right}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" class="lrn-grid"/><text x="${left - 4}" y="${(y(v) + 4).toFixed(1)}" class="lrn-axis" text-anchor="end">£${Math.round(v)}</text>`).join('');
-    const line = points.map((p, i) => `${x(i).toFixed(1)},${y(p.hourly).toFixed(1)}`).join(' ');
+    const ticks = [low, (low + high) / 2, high].map(v => `<line x1="${left}" x2="${W - right}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" class="lrn-grid"/><text x="${left - 4}" y="${(y(v) + 4).toFixed(1)}" class="lrn-axis" text-anchor="end">${unit === '£' ? '£' + Math.round(v) : Math.round(v) + 'm'}</text>`).join('');
+    const line = points.map((p, i) => `${x(i).toFixed(1)},${y(p[key]).toFixed(1)}`).join(' ');
     const last = points.length - 1;
-    return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Profit per hour for your last ${plural(points.length, 'shift')}, latest ${money2(points[last].hourly)}">${ticks}${points.length > 1 ? `<polyline points="${line}" class="lrn-line"/>` : ''}<circle cx="${x(last).toFixed(1)}" cy="${y(points[last].hourly).toFixed(1)}" r="4.5" class="lrn-dot"/><text x="${left}" y="${H - 4}" class="lrn-axis">${points.length > 1 ? 'Older' : ''}</text><text x="${W - right}" y="${H - 4}" class="lrn-axis" text-anchor="end">Latest</text></svg>`;
+    return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${label} for your last ${plural(points.length, 'shift')}, latest ${unit === '£' ? money2(points[last][key]) : Math.round(points[last][key] * 10) / 10 + ' minutes'}">${ticks}${points.length > 1 ? `<polyline points="${line}" class="lrn-line"/>` : ''}<circle cx="${x(last).toFixed(1)}" cy="${y(points[last][key]).toFixed(1)}" r="4.5" class="lrn-dot"/><text x="${left}" y="${H - 4}" class="lrn-axis">${points.length > 1 ? 'Older' : ''}</text><text x="${W - right}" y="${H - 4}" class="lrn-axis" text-anchor="end">Latest</text></svg>`;
   }
   const h = L.hourly;
   const hero = h.shifts
@@ -30,6 +30,16 @@ function renderLearning(view) {
     : '';
   const waiting = L.waiting
     ? `<p class="lrn-pending" id="lrn-pending"><span aria-hidden="true">!</span>${plural(L.waiting, 'offer')} checked. Upload your Just Eat summary when the shift ends to add ${L.waiting === 1 ? 'it' : 'them'} here.</p>`
+    : '';
+
+  // ---- Time at the pickup (lower is better)
+  const P = L.pickupWait;
+  const pickup = P.recent !== null
+    ? `<section class="card" id="lrn-pickup"><div class="muted small">Time waiting at pickups · last ${Math.min(P.jobs, 10)} jobs</div>
+        <div class="lrn-big">${(Math.round(P.recent * 10) / 10).toFixed(1)}<small> min per job</small></div>
+        ${P.change === null ? `<p class="muted small">Your trend appears after ${plural(16 - P.jobs, 'more timed job')}.</p>` : `<p class="lrn-delta ${P.change <= 0 ? 'up' : 'down'}">${P.change <= 0 ? '▼ Down' : '▲ Up'} ${(Math.round(Math.abs(P.change) * 10) / 10).toFixed(1)} min since your first 10 jobs</p>`}
+        ${P.points.length > 1 ? chart(P.points, 'mins', 'm', 'Minutes waiting at pickups') : ''}
+        <p class="muted small">Lower is better. Skipping offers from slow pickups brings it down.</p></section>`
     : '';
 
   // ---- Tiles
@@ -53,6 +63,7 @@ function renderLearning(view) {
   view.innerHTML = `<a class="btn link" href="#settings">← Settings</a>
     <h2>How it’s learning</h2>
     <section class="card lrn-hero">${hero}${waiting}${picking}</section>
+    ${pickup}
     <section class="card"><h3 class="lrn-h3">What it has learned</h3><div class="lrn-tiles">
       ${tile(T.jobs, 'Jobs', 'recorded from your shifts')}${tile(T.gps, 'GPS-checked', 'jobs with real times, not guesses')}${tile(T.pickups, 'Pickups', 'with a known wait time')}${tile(T.areas, 'Map areas', 'with 3+ jobs, drawn solid')}
     </div></section>

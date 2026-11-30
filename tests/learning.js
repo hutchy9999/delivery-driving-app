@@ -31,6 +31,9 @@ const S={fuelPrice:1.4,mpg:45,maintPence:5,insurancePerHour:1,goodPerHour:15,okP
   assert.deepEqual(await page.locator('.lrn-num').allTextContents(),['8','8','1','1']);
   assert.match(await page.textContent('.lrn-steps'),/Corrects Just Eat’s timing[\s\S]*Adds .* min to their estimates/,'learned from 8 GPS-checked jobs');
   assert.equal(await page.locator('.lrn-step.done').count(),3,'timing, waits and areas are all done');
+  assert.equal(await page.locator('#lrn-pickup').count(),0,'no pickup card without timed pickups');
+  await page.evaluate(()=>{const jobs=JSON.parse(localStorage['sp.deliveries']);const waits=[9,8,8,7,6,5,4,4];jobs.forEach((j,i)=>{j.collectionStop={source:'gps-trace',eligible:true,minutes:waits[i]};});for(let i=0;i<10;i++)jobs.push({...jobs[0],id:'x'+i,completedAt:new Date(Date.now()-(20-i)*3600000).toISOString(),acceptedAt:new Date(Date.now()-(20-i)*3600000-1200000).toISOString(),collectionStop:{source:'gps-trace',eligible:true,minutes:i<5?3:2}});localStorage['sp.deliveries']=JSON.stringify(jobs);});
+  await page.reload();assert.match(await page.textContent('#lrn-pickup'),/Time waiting at pickups[\s\S]*min per job[\s\S]*▼ Down [\d.]+ min since your first 10 jobs/);assert.equal(await page.locator('#lrn-pickup svg').count(),1,'pickup graph');
   // ---- Layout and accessibility
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'no sideways overflow');
   await page.addScriptTag({content:AXE});

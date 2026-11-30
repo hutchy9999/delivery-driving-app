@@ -58,6 +58,24 @@ const LearningModel = (() => {
     const imported = new Set(deliveries.filter(d => d.source === 'summary').map(d => d.shiftId));
     const waiting = offers.filter(o => o.shiftId && !imported.has(o.shiftId) && (active ? o.shiftId === active.id : true)).length;
 
+    // 3b. Time spent at the collection point (from GPS stops at the pickup, or timed waits). Lower is better.
+    const waitOf = d => {
+      const stop = d.collectionStop;
+      if (stop && stop.eligible === true && Number.isFinite(num(stop.minutes)) && stop.minutes >= 0 && stop.minutes <= 90) return Number(stop.minutes);
+      const mins = typeof g.deliveryWaitMinutes === 'function' ? g.deliveryWaitMinutes(d) : null;
+      return Number.isFinite(mins) && mins >= 0 && mins <= 90 ? mins : null;
+    };
+    const waited = deliveries.map(d => ({ d, mins: waitOf(d), at: time(d.completedAt) })).filter(w => w.mins !== null && Number.isFinite(w.at)).sort((a, b) => a.at - b.at);
+    const mean = list => (list.length ? list.reduce((s, w) => s + w.mins, 0) / list.length : null);
+    const byShift = new Map();
+    for (const w of waited) { const k = w.d.shiftId || 'none'; (byShift.get(k) || byShift.set(k, []).get(k)).push(w); }
+    const shiftPoints = [...byShift.values()].map(list => ({ at: list[0].at, mins: mean(list) })).sort((a, b) => a.at - b.at).slice(-GRAPH_SHIFTS);
+    const pickupWait = {
+      jobs: waited.length, points: shiftPoints,
+      recent: waited.length >= 3 ? mean(waited.slice(-10)) : null,
+      change: waited.length >= 16 ? mean(waited.slice(-10)) - mean(waited.slice(0, 10)) : null,
+    };
+
     // 4. What it has learned (running totals, and what was added in the last week).
     const recentJobs = deliveries.filter(d => time(d.completedAt) >= weekAgo);
     const gps = list => list.filter(d => d.timeSource === 'gps').length;
@@ -87,7 +105,7 @@ const LearningModel = (() => {
       areas: areas.early === 0 && areas.solid > 0 ? { state: 'done', solid: areas.solid } : { state: areas.solid + areas.early ? 'doing' : 'locked', solid: areas.solid, early: areas.early },
     };
 
-    return { hourly, picking, waiting, tiles, steps, empty: !done.length && !deliveries.length && !offers.length };
+    return { hourly, picking, pickupWait, waiting, tiles, steps, empty: !done.length && !deliveries.length && !offers.length };
   }
 
   return { summarise, profit };

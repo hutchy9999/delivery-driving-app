@@ -43,6 +43,16 @@ r=L.summarise({shifts:sh2,deliveries:jobs2.slice(0,2),places,settings,now});asse
 // Timing step completes at 5 usable predictions and reports the offset.
 const pred=Array.from({length:6},(_,i)=>({id:'t'+i,shiftId:'s0',fee:'5',miles:'1',acceptedAt:iso(day(3)),completedAt:iso(new Date(+day(3)+20*60000)),timeSource:'gps',etaPrediction:{base:15,shown:15,at:iso(day(3))}}));
 r=L.summarise({shifts,deliveries:pred,settings,now});assert.equal(r.steps.timing.state,'done');assert.equal(r.steps.timing.offset,5);
+// Time at the pickup: falling waits across shifts, GPS stops and timed waits count, lunch-length stops and ineligible stops do not.
+const wShifts=Array.from({length:4},(_,i)=>({id:'q'+i,start:iso(new Date(+day(30-i*3)-3*3600000)),end:iso(day(30-i*3)),miles:5,earnings:30,settings}));
+const wJobs=[];[10,9,8,7,6,5,4,3,3,2,2,2,1,1,1,1,1,1,1,1].forEach((mins,i)=>wJobs.push({id:'k'+i,shiftId:wShifts[Math.floor(i/5)].id,fee:'5',miles:'1',acceptedAt:iso(new Date(+day(30-i)-2400000)),completedAt:iso(day(30-i)),collectionStop:{source:'gps-trace',eligible:true,minutes:mins}}));
+r=L.summarise({shifts:wShifts,deliveries:wJobs,settings,now});
+assert.equal(r.pickupWait.jobs,20);assert.ok(r.pickupWait.change<-2,'waits fell: '+r.pickupWait.change);assert.equal(r.pickupWait.points.length,4);assert.ok(r.pickupWait.points[0].mins>r.pickupWait.points[3].mins,'per-shift averages fall');
+assert.ok(Math.abs(r.pickupWait.recent-wJobs.slice(-10).reduce((x,j)=>x+j.collectionStop.minutes,0)/10)<1e-9);
+r=L.summarise({shifts:wShifts,deliveries:wJobs.slice(0,10),settings,now});assert.ok(r.pickupWait.recent>0);assert.equal(r.pickupWait.change,null,'trend needs 16 timed jobs');
+r=L.summarise({shifts:wShifts,deliveries:wJobs.slice(0,2),settings,now});assert.equal(r.pickupWait.recent,null,'needs 3 timed jobs');
+r=L.summarise({shifts:wShifts,deliveries:wJobs.map(j=>({...j,collectionStop:{...j.collectionStop,eligible:false}})),settings,now});assert.equal(r.pickupWait.jobs,0,'ineligible stops ignored');
+r=L.summarise({shifts:wShifts,deliveries:wJobs.map(j=>({...j,collectionStop:{...j.collectionStop,minutes:120}})),settings,now});assert.equal(r.pickupWait.jobs,0,'a 2 hour stop is not a pickup wait');
 // Bad data never throws.
 assert.doesNotThrow(()=>L.summarise({shifts:[null,{}],deliveries:[null,{fee:'x'}],offers:[null,{fee:'a'}],places:[{id:'z'}],settings,now}));
 console.log('Learning model passed: profit per hour by shift, trend, breaks, choosing-offers gain, waiting offers, weekly growth and step progress.');
