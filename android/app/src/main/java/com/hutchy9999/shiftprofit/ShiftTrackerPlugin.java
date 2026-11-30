@@ -4,7 +4,15 @@ import android.Manifest;
 import android.app.Activity;
 import android.content.*;
 import android.net.Uri;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.os.Build;
+import android.util.Base64;
+import com.google.mlkit.vision.common.InputImage;
+import com.google.mlkit.vision.text.Text;
+import com.google.mlkit.vision.text.TextRecognition;
+import com.google.mlkit.vision.text.TextRecognizer;
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
 import android.provider.Settings;
 import androidx.activity.result.ActivityResult;
 import androidx.core.content.ContextCompat;
@@ -100,6 +108,24 @@ public final class ShiftTrackerPlugin extends Plugin {
                 JSObject out=new JSObject();out.put("saved",true);call.resolve(out);
             }catch(Exception e){call.reject("Could not save the backup. Choose a writable destination and retry.");}
         });
+    }
+    // Reads the text in a screenshot with Android's on-device text recognition (bundled model, no network, no upload).
+    @PluginMethod public void recognizeText(PluginCall call){
+        String data=call.getString("image","");
+        if(data.isEmpty()||data.length()>12_000_000){call.reject("No image to read");return;}
+        final long started=System.currentTimeMillis();
+        try{
+            byte[] bytes=Base64.decode(data,Base64.DEFAULT);
+            Bitmap bitmap=BitmapFactory.decodeByteArray(bytes,0,bytes.length);
+            if(bitmap==null){call.reject("Could not open the image");return;}
+            TextRecognizer recognizer=TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
+            recognizer.process(InputImage.fromBitmap(bitmap,0)).addOnSuccessListener(result->{
+                StringBuilder text=new StringBuilder();
+                for(Text.TextBlock block:result.getTextBlocks())for(Text.Line line:block.getLines())text.append(line.getText()).append('\n');
+                JSObject out=new JSObject();out.put("text",text.toString());out.put("ms",System.currentTimeMillis()-started);
+                bitmap.recycle();recognizer.close();call.resolve(out);
+            }).addOnFailureListener(error->{bitmap.recycle();recognizer.close();call.reject("Could not read the screenshot");});
+        }catch(Exception|OutOfMemoryError e){call.reject("Could not read the screenshot");}
     }
     @PluginMethod public void openAppSettings(PluginCall call){getActivity().startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getContext().getPackageName())));call.resolve();}
 }

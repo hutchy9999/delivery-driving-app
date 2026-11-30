@@ -115,7 +115,9 @@
     try{const {points:rows=[]}=await plugin.points({from,to});return rows.map(r=>({at:r[0],lat:r[1],lng:r[2],accuracy:r[3],speed:r[4]}));}
     catch(error){root.Diagnostics?.record('trace_read_error',{error:error.name||'Error'});return [];}
   }
-  root.NativeTracking={isNative:true,sync,offer,restore,exportFile,endShift,points};
+  // Reads screenshot text with Android's on-device recognizer (image: base64 JPEG). Throws if unavailable.
+  async function recognizeText(image){const result=await plugin.recognizeText({image});return {text:String(result.text||''),ms:result.ms};}
+  root.NativeTracking={isNative:true,sync,offer,restore,exportFile,endShift,points,recognizeText};
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync();});
   setInterval(sync,5000);
 })(window);

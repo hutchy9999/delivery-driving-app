@@ -392,3 +392,5 @@ Guiding rule from James: the simplest possible UI, less text, fewer elements.
 
 
 - Areas now show from the first job (`MIN_JOBS`/`MIN_SHIFTS` = 1). Areas with under `FIRM_JOBS` (3) jobs are `early`: dashed, lighter circle, marker shows the job count. Offer reader: stopping a read while it is still loading no longer discards the loading engine (a slow first load could otherwise never finish); loading sub-stages are shown and a failure/timeout records `ocr_failed`/`ocr_timeout` with a coarse stage in diagnostics.
+
+- Offer reading in the Android app now uses Google ML Kit on-device text recognition (`com.google.mlkit:text-recognition`, bundled Latin model, offline) through `ShiftTracker.recognizeText` (base64 JPEG in, text lines out). `OfferOCR.recognize` tries it first and falls back to the bundled tesseract.js engine if it errors or finds no text (`ocr_native_failed` in diagnostics). Reason: the web engine stalled in the phone WebView (30 s timeouts). The web/browser build still uses tesseract.js.

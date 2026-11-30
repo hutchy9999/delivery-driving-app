@@ -76,7 +76,7 @@
   }
   // The reader (engine, 3 MB model) is prepared in the background when the Offer screen opens and kept for a couple of
   // minutes, so choosing a screenshot only pays for the read itself. It is discarded if a read is stopped part-way.
-  let workerPromise=null,idleTimer=null,progress=()=>{},lastStage='starting';
+  let workerPromise=null,idleTimer=null,progress=()=>{},lastStage='starting',nativeBroken=false;
   function dropWorker() {
     clearTimeout(idleTimer);const pending=workerPromise;workerPromise=null;
     pending?.then(worker=>worker.terminate()).catch(()=>{});
@@ -94,6 +94,7 @@
     return Promise.race([made,late]).finally(()=>clearTimeout(timer));
   }
   function prepare() {
+    if (root.NativeTracking?.recognizeText && !nativeBroken && !workerPromise) return Promise.resolve(null); // the phone's own reader needs no warm-up
     if (!workerPromise) {
       const created=loadLibrary().then(engine=>attempt(engine,{},12000).catch(()=>{
         root.Diagnostics?.record?.('ocr_retry',{stage:stage()});progress('Loading reader… trying again',{stage:'load'});
@@ -114,20 +115,37 @@
     let reading=false;const abort=()=>{stopped=true;if(reading)dropWorker();};
     signal?.addEventListener('abort',abort,{once:true});
     const check=()=>{if(signal?.aborted)throw new DOMException('Reading stopped','AbortError');};
+    const render=width=>{
+      const scale=Math.min(1,width/bitmap.width,3500/bitmap.height);
+      canvas=document.createElement('canvas');canvas.width=Math.round(bitmap.width*scale);canvas.height=Math.round(bitmap.height*scale);
+      const context=canvas.getContext('2d',{willReadFrequently:true});context.fillStyle='#fff';context.fillRect(0,0,canvas.width,canvas.height);context.drawImage(bitmap,0,0,canvas.width,canvas.height);return context;
+    };
     try {
       check();onProgress('Loading reader…',{stage:'load'});progress=onProgress;
-      const ready=prepare();
+      // The Android app reads with the phone's own text recognizer (fast, offline). The bundled web engine is the fallback.
+      const native=typeof root.NativeTracking?.recognizeText==='function'&&!nativeBroken;
+      const ready=native?null:prepare();
       bitmap=await createImageBitmap(file);check();
+      if(native){
+        try{
+          render(1080);onProgress('Reading screenshot…',{stage:'read',percent:0});
+          const result=await root.NativeTracking.recognizeText(canvas.toDataURL('image/jpeg',.85).split(',')[1]);check();
+          if(result.text.trim())return {text:result.text,confidence:90};
+          throw new Error('No text found');
+        }catch(error){
+          if(stopped||error instanceof DOMException)throw error;
+          nativeBroken=true;root.Diagnostics?.record?.('ocr_native_failed',{});onProgress('Loading reader…',{stage:'load'});
+        }
+      }
+      const waiting=ready||prepare();
       // 720px wide reads the large Just Eat text (including arrival times) accurately and much faster than full resolution on a phone.
-      const scale=Math.min(1,720/bitmap.width,3500/bitmap.height);
-      canvas=document.createElement('canvas');canvas.width=Math.round(bitmap.width*scale);canvas.height=Math.round(bitmap.height*scale);
-      const context=canvas.getContext('2d',{willReadFrequently:true});context.fillStyle='#fff';context.fillRect(0,0,canvas.width,canvas.height);context.drawImage(bitmap,0,0,canvas.width,canvas.height);
+      const context=render(720);
       // Greyscale, and invert light-on-dark screens (Just Eat's dark theme) so the dark-text model reads them.
       const pixels=context.getImageData(0,0,canvas.width,canvas.height),data=pixels.data;let total=0;
       for(let i=0;i<data.length;i+=4){const grey=.299*data[i]+.587*data[i+1]+.114*data[i+2];data[i]=data[i+1]=data[i+2]=grey;total+=grey;}
       if(total/(data.length/4)<128)for(let i=0;i<data.length;i+=4){data[i]=data[i+1]=data[i+2]=255-data[i];}
       context.putImageData(pixels,0,0);
-      const worker=await ready;check();onProgress('Reading screenshot…',{stage:'read',percent:0});
+      const worker=await waiting;check();onProgress('Reading screenshot…',{stage:'read',percent:0});
       reading=true;const result=await worker.recognize(canvas);reading=false;check();
       return {text:result.data.text,confidence:result.data.confidence};
     } catch (error) {
