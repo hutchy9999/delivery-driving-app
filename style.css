@@ -609,7 +609,11 @@ details.card.more-details { padding-top: 0; padding-bottom: 0; }
 .lrn-line { fill: none; stroke: var(--accent); stroke-width: 3; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .lrn-dot { position: absolute; width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; border-radius: 50%; background: var(--accent); }
 .lrn-ytick { position: absolute; left: -44px; width: 38px; transform: translateY(-50%); text-align: right; font-size: 13px; color: var(--muted); }
-.lrn-xaxis { position: absolute; left: 0; right: 0; bottom: -28px; display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); }
+.lrn-xaxis { position: absolute; left: 0; right: 0; bottom: -28px; height: 20px; font-size: 13px; color: var(--muted); }
+.lrn-xaxis span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.lrn-xaxis span:first-child { transform: translateX(-30%); }
+.lrn-xaxis span:last-child { transform: translateX(-70%); }
+.lrn-pt { position: absolute; width: 7px; height: 7px; margin: -3.5px 0 0 -3.5px; border-radius: 50%; background: var(--accent); }
 .lrn-empty { margin: 8px 0 0; }
 .lrn-pending { display: flex; gap: 10px; align-items: center; margin: 14px 0 0; padding: 10px 12px; border-radius: 12px; background: var(--accent-soft); color: var(--accent-on-soft); font-size: 14px; }
 .lrn-pending span { flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: var(--accent-text); display: grid; place-items: center; font-weight: 800; font-size: 13px; }

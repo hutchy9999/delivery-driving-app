@@ -26,7 +26,7 @@ const LearningModel = (() => {
     const done = shifts.filter(s => s && s.end && time(s.start) < time(s.end) && s.settings).sort((a, b) => time(a.start) - time(b.start))
       .map(s => ({ id: s.id, start: s.start, calc: g.calcShift(s) })).filter(s => s.calc.hours >= 0.25 && Number.isFinite(s.calc.profitPerHour));
     const rate = list => { const hours = list.reduce((x, s) => x + s.calc.hours, 0); return hours > 0 ? list.reduce((x, s) => x + s.calc.profit, 0) / hours : null; };
-    const points = done.slice(-GRAPH_SHIFTS).map(s => ({ id: s.id, hourly: s.calc.profitPerHour }));
+    const points = done.slice(-GRAPH_SHIFTS).map(s => ({ id: s.id, at: time(s.start), hourly: s.calc.profitPerHour }));
     const trend = done.length >= MIN_SHIFTS_FOR_TREND;
     const hourly = {
       shifts: done.length, points,
@@ -69,7 +69,7 @@ const LearningModel = (() => {
     const mean = list => (list.length ? list.reduce((s, w) => s + w.mins, 0) / list.length : null);
     const byShift = new Map();
     for (const w of waited) { const k = w.d.shiftId || 'none'; (byShift.get(k) || byShift.set(k, []).get(k)).push(w); }
-    const shiftPoints = [...byShift.values()].map(list => ({ at: list[0].at, mins: mean(list) })).sort((a, b) => a.at - b.at).slice(-GRAPH_SHIFTS);
+    const shiftPoints = [...byShift.values()].map(list => ({ at: list[0].at, mins: mean(list), jobs: list.length })).sort((a, b) => a.at - b.at).slice(-GRAPH_SHIFTS);
     const pickupWait = {
       jobs: waited.length, points: shiftPoints,
       recent: waited.length >= 3 ? mean(waited.slice(-10)) : null,

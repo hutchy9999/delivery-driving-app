@@ -15,20 +15,23 @@ function renderLearning(view) {
     const x = i => points.length < 2 ? 50 : 100 * i / (points.length - 1);
     const fmt = v => (unit === '£' ? '£' + Math.round(v) : Math.round(v) + 'm');
     const ticks = [low, (low + high) / 2, high];
-    const last = points.length - 1, latest = unit === '£' ? money2(points[last][key]) : Math.round(points[last][key] * 10) / 10 + ' minutes';
+    const last = points.length - 1, shortDate = at => (Number.isFinite(at) ? new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : ''), latest = unit === '£' ? money2(points[last][key]) : Math.round(points[last][key] * 10) / 10 + ' minutes';
+    // Each point is one shift; label up to five of them with the shift's date.
+    const every = Math.max(1, Math.ceil((points.length - 1) / 4)), labelled = points.map((_, i) => i).filter(i => (last - i) % every === 0);
     const line = points.map((p, i) => `${x(i).toFixed(2)},${y(p[key]).toFixed(2)}`).join(' ');
     return `<div class="lrn-chart" role="img" aria-label="${label} for your last ${plural(points.length, 'shift')}, latest ${latest}">
       <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${ticks.map(v => `<line x1="0" x2="100" y1="${y(v).toFixed(2)}" y2="${y(v).toFixed(2)}" class="lrn-grid"/>`).join('')}${points.length > 1 ? `<polyline points="${line}" class="lrn-line"/>` : ''}</svg>
+ ${points.map((p, i) => `<span class="lrn-pt" style="left:${x(i).toFixed(2)}%;top:${y(p[key]).toFixed(2)}%" aria-hidden="true"></span>`).join('')}
       ${ticks.map(v => `<span class="lrn-ytick" style="top:${y(v).toFixed(2)}%" aria-hidden="true">${fmt(v)}</span>`).join('')}
       <span class="lrn-dot" style="left:${x(last).toFixed(2)}%;top:${y(points[last][key]).toFixed(2)}%" aria-hidden="true"></span>
-      <div class="lrn-xaxis" aria-hidden="true"><span>${points.length > 1 ? 'Older' : ''}</span><span>Latest</span></div></div>`;
+      <div class="lrn-xaxis" aria-hidden="true">${labelled.map(i => `<span style="left:${x(i).toFixed(2)}%">${shortDate(points[i].at)}</span>`).join('')}</div></div>`;
   }
   const h = L.hourly;
   const hero = h.shifts
     ? `<div class="muted small">Your profit per hour · last ${plural(Math.min(h.shifts, 5), 'shift')}</div>
        <div class="lrn-big">${money2(h.recent)}<small> /hr</small></div>
        ${h.change === null ? `<p class="muted small">Your trend appears after ${6 - h.shifts > 0 ? plural(6 - h.shifts, 'more shift') : 'your next shift'}.</p>` : `<p class="lrn-delta ${h.change >= 0 ? 'up' : 'down'}">${h.change >= 0 ? '▲ Up' : '▼ Down'} ${money2(Math.abs(h.change))}/hr since your first 5 shifts</p>`}
-       ${chart(h.points)}`
+       ${chart(h.points)}<p class="muted small">Each point is one shift.</p>`
     : `<div class="muted small">Your profit per hour</div><p class="lrn-empty">Finish a shift and upload your Just Eat summary to start your graph.</p>`;
   const picking = L.picking
     ? `<p class="lrn-impact"><b class="${L.picking.gain >= 0 ? 'up' : 'down'}">${signed(L.picking.gain)}/hr</b> from choosing offers<br><small>Jobs you took averaged ${money2(L.picking.taken)}/hr; every offer you checked ${money2(L.picking.all)}/hr</small></p>`
@@ -44,7 +47,7 @@ function renderLearning(view) {
         <div class="lrn-big">${(Math.round(P.recent * 10) / 10).toFixed(1)}<small> min per job</small></div>
         ${P.change === null ? `<p class="muted small">Your trend appears after ${plural(16 - P.jobs, 'more timed job')}.</p>` : `<p class="lrn-delta ${P.change <= 0 ? 'up' : 'down'}">${P.change <= 0 ? '▼ Down' : '▲ Up'} ${(Math.round(Math.abs(P.change) * 10) / 10).toFixed(1)} min since your first 10 jobs</p>`}
         ${P.points.length > 1 ? chart(P.points, 'mins', 'm', 'Minutes waiting at pickups') : ''}
-        <p class="muted small">Lower is better. Skipping offers from slow pickups brings it down.</p></section>`
+        <p class="muted small">Each point is one shift: the average wait across all its jobs. Lower is better.</p></section>`
     : '';
 
   // ---- Tiles

@@ -34,6 +34,8 @@ const S={fuelPrice:1.4,mpg:45,maintPence:5,insurancePerHour:1,goodPerHour:15,okP
   assert.equal(await page.locator('#lrn-pickup').count(),0,'no pickup card without timed pickups');
   await page.evaluate(()=>{const jobs=JSON.parse(localStorage['sp.deliveries']);const waits=[9,8,8,7,6,5,4,4];jobs.forEach((j,i)=>{j.collectionStop={source:'gps-trace',eligible:true,minutes:waits[i]};});for(let i=0;i<10;i++)jobs.push({...jobs[0],id:'x'+i,completedAt:new Date(Date.now()-(20-i)*3600000).toISOString(),acceptedAt:new Date(Date.now()-(20-i)*3600000-1200000).toISOString(),collectionStop:{source:'gps-trace',eligible:true,minutes:i<5?3:2}});localStorage['sp.deliveries']=JSON.stringify(jobs);});
   await page.reload();assert.match(await page.textContent('#lrn-pickup'),/Time waiting at pickups[\s\S]*min per job[\s\S]*▼ Down [\d.]+ min since your first 10 jobs/);assert.equal(await page.locator('#lrn-pickup .lrn-chart').count(),1,'pickup graph');
+  const xl=await page.locator('#lrn-pickup .lrn-xaxis span').allTextContents();assert.ok(xl.length>=2&&xl.length<=5,'a few shift dates on the X axis: '+xl);assert.ok(xl.every(t=>/^\d{1,2} [A-Z][a-z]{2}$/.test(t)),'dates: '+xl);
+  assert.ok(await page.locator('#lrn-pickup .lrn-pt').count()>=2,'one point per shift');assert.equal(await page.locator('.lrn-hero .lrn-xaxis span').count()>=2,true);assert.match(await page.textContent('#lrn-pickup'),/Each point is one shift: the average wait across all its jobs/);
   // ---- Layout and accessibility
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'no sideways overflow');
   await page.addScriptTag({content:AXE});
