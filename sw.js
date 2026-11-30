@@ -2,7 +2,7 @@
 // server (and saves a copy). Without signal, or if the server takes longer
 // than a few seconds, uses the saved copy.
 // Bump VERSION when changing the list of files.
-const VERSION = 'v47';
+const VERSION = 'v48';
 const CACHE = 'shift-profit-' + VERSION;
 const FILES = ['./', 'index.html', 'style.css', 'calc.js', 'diagnostics.js', 'offer-ocr.js', 'eta-model.js', 'summary-model.js', 'match-model.js', 'track-model.js', 'import-model.js', 'traffic-model.js', 'traffic-settings.js', 'traffic.js', 'privacy.html', 'terms.html', 'areas.js', 'postcode-centres.js', 'zone-model.js', 'areas-ui.js', 'learning-model.js', 'learning-ui.js', 'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css', 'app.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png'];

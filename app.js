@@ -664,7 +664,7 @@ function autoShiftCard() {
   return `<section class="card auto-shift" id="auto-shift">
     <h2>Shift in progress</h2>
     <div class="big" id="offers-checked">${checked} offer${checked === 1 ? '' : 's'} checked</div>
-    <p class="muted small">Upload each offer on the Order tab. When you end the shift, upload your Just Eat summary and your jobs, pay and waits are worked out for you.</p>
+    <p class="muted small">Upload each offer on the Offer tab. When you end the shift, upload your Just Eat summary and your jobs, pay and waits are worked out for you.</p>
   </section>`;
 }
 
