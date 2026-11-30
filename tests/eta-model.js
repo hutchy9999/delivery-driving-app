@@ -12,8 +12,8 @@ r=estimate({arrivals:[23*60+50,23*60+58,5],clocks:[23*60+45],now:at(23,45)});ass
 // Not trusted: one time, out-of-order jumps, or a stale screenshot.
 assert.equal(estimate({arrivals:[1038],now:at(17,14)}),null);
 assert.equal(estimate({arrivals:[1038,1038+200],now:at(17,14)}),null,'stop gap over two hours is a misread');
-assert.equal(estimate({arrivals:[1038,1045],clocks:[],now:at(9,0)}),null,'old screenshot: ETAs far from the phone clock');
-assert.equal(estimate({arrivals:[1038,1045],clocks:[],now:at(18,30)}),null,'ETAs long past');
+r=estimate({arrivals:[1038,1045],clocks:[],now:at(9,0)});assert.equal(r.source,'stops','old screenshot, no clock: uses the stop times');assert.equal(r.minutes,12,'7 min span + 5 min to the first pickup');assert.equal(r.ref,null);
+r=estimate({arrivals:[1038,1045],clocks:[],now:at(18,30)});assert.equal(r.source,'stops','ETAs long past: still the stop times');r=estimate({arrivals:[1038,1045],clocks:[],now:at(9,0),handoverMins:3});assert.equal(r.minutes,15);
 assert.equal(estimate({arrivals:[],now:at(9,0)}),null);
 assert.equal(clockLabel(0),'12:00 AM');assert.equal(clockLabel(12*60+5),'12:05 PM');assert.equal(clockLabel(1107),'6:27 PM');
 // Reference moment for recording when a prediction was made.

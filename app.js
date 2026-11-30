@@ -1521,11 +1521,12 @@ function renderOffer(view) {
       if(etaState){
         // Remember the unadjusted prediction and when it was made, then add what your finished jobs say Just Eat's times miss.
         const learned=ETAModel.learnedOffset(store.deliveries);
-        etaState={...etaState,base:etaState.minutes,at:new Date(ETAModel.timeAt(etaState.ref,readAt)).toISOString(),...(learned?{learned,minutes:Math.max(1,etaState.minutes+learned.offset)}:{})};
+        etaState={...etaState,base:etaState.minutes,at:(etaState.ref===null?readAt:new Date(ETAModel.timeAt(etaState.ref,readAt))).toISOString(),...(learned?{learned,minutes:Math.max(1,etaState.minutes+learned.offset)}:{})};
       }
       if(window.NativeTracking)pickupCentreFor(store.order.offerDetails); // warm the pickup-target lookup for Confirm
       const loggedFee=parseFloat(f.fee.value),loggedMiles=parseFloat(f.miles.value);
       if(loggedFee>0)logOffer({at:etaState?etaState.at:readAt.toISOString(),shiftId:store.active?.id||null,fee:loggedFee,miles:Number.isFinite(loggedMiles)?loggedMiles:null,pickup:store.order.offerDetails?.pickup||'',dropoffs:store.order.offerDetails?.dropoffs||[],base:etaState?.base??null,shown:etaState?.minutes??null,source:'screenshot'});
+      if(etaState?.source==='stops')warnings.push('Screenshot time not found, so this uses Just Eat’s stop times plus about '+etaState.toFirst+' min to the pickup.');
       if(!etaState)warnings.push(result.arrivals?.length>1?'Could not use the offer’s arrival times (check they are current); using the mileage estimate.':'No arrival times found; using the mileage estimate.');
       update();
       importStatus.textContent='Reading complete—read in '+((performance.now()-readStarted)/1000).toFixed(1)+' s';
@@ -1579,7 +1580,7 @@ function renderOffer(view) {
     if (!waitLines.length && (pickupLines.length || placeId)) waitLines.push(pickupLines.length > 1 ? 'No wait history for these pickups yet' : 'No wait history for this pickup yet');
     $('#order-result').innerHTML = `
       <div class="offer-verdict ${r.grade}">
-        <p class="offer-meta">${money(fee)} offer · <b id="offer-total-time">${Math.round(r.mins)} min</b> <span>${usingEta ? `total time (Just Eat ETAs${etaState.learned ? `, ${etaState.learned.offset >= 0 ? '+' : '−'}${num(Math.abs(etaState.learned.offset))} min learned` : ''})` : usingTraffic ? 'total job time (est.)' : basicTotal ? 'total time (basic)' : r.estimated ? 'estimated' : 'from offer'}</span></p>
+        <p class="offer-meta">${money(fee)} offer · <b id="offer-total-time">${Math.round(r.mins)} min</b> <span>${usingEta ? `total time (${etaState.source==='stops'?'Just Eat stop times':'Just Eat ETAs'}${etaState.learned ? `, ${etaState.learned.offset >= 0 ? '+' : '−'}${num(Math.abs(etaState.learned.offset))} min learned` : ''})` : usingTraffic ? 'total job time (est.)' : basicTotal ? 'total time (basic)' : r.estimated ? 'estimated' : 'from offer'}</span></p>
         <div class="offer-rate">${money(r.hourly)}<small>${usingTraffic||basicTotal||usingEta?'/hr effective profit':'/hr profit'} · after ${money(r.costs)} costs</small></div>
         <div class="verdict"><span class="verdict-icon" aria-hidden="true">${icon}</span>${word}</div>
         ${waitLines.length ? `<p class="offer-wait small" id="offer-wait">${waitLines.join('<br>')}</p>` : ''}
@@ -1627,7 +1628,7 @@ function renderOffer(view) {
       platformId: order.acceptedAt ? order.platformId : platform.id,
       platformName: order.acceptedAt ? order.platformName : platform.name,
       shiftId: order.shiftId || store.active?.id || null, restaurantName: place?.name || screenshotName, settings: order.settings || store.settings,
-      ...(!order.acceptedAt && etaState ? { etaPrediction: { base: etaState.base, shown: etaState.minutes, at: etaState.at, source: etaState.source } } : {}) });
+      ...(!order.acceptedAt && etaState && etaState.source !== 'stops' ? { etaPrediction: { base: etaState.base, shown: etaState.minutes, at: etaState.at, source: etaState.source } } : {}) });
     const pickup = place && (EarningsAreas.point(place.loc) || EarningsAreas.point(place.spot));
     if (pickup && !order.pickupLocation) setOrder({pickupLocation:{...pickup,source:place?.postcodeOnly?'postcode':'place',...(place?.postcode?{postcode:place.postcode}:{})}});
     window.NativeTracking?.offer(store.order.id,place,trafficState.result?.pickupTarget);

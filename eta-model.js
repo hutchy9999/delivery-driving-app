@@ -3,7 +3,7 @@
 // Total job time from Just Eat's own "Arrive at" estimates on an offer screenshot.
 // Pure arithmetic: no location, network or credentials. Times are minutes after midnight.
 const ETAModel = (() => {
-  const DAY = 1440;
+  const DAY = 1440, DRIVE_TO_FIRST = 5; // minutes, assumed when the real time to the first pickup is unknown
   const wrap = value => ((value % DAY) + DAY) % DAY;
   // Minutes from `ref` to `target`, as a signed value in (-720, 720].
   const signed = (target, ref) => { const d = wrap(target - ref); return d > DAY / 2 ? d - DAY : d; };
@@ -29,8 +29,15 @@ const ETAModel = (() => {
     const ref = fromScreenshot ?? now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60;
     const untilFirst = signed(first, ref);
     // A screenshot from long ago, or one whose first stop is already well past, is not a live offer.
-    if (untilFirst > 120 || untilFirst < -15) return null;
-    const toFirst = Math.max(0, untilFirst), span = last - first, handover = Math.max(0, Number(handoverMins) || 0);
+    const span = last - first, handover = Math.max(0, Number(handoverMins) || 0);
+    if (untilFirst > 120 || untilFirst < -15) {
+      // The screenshot's time is covered or not current, so when it was taken is unknown. Still use Just Eat's gaps between the stops
+      // (pickup to last drop-off) plus a typical drive to the first pickup, so there is a usable figure.
+      const minutes = DRIVE_TO_FIRST + span + handover;
+      if (!(minutes > 0) || minutes > 360) return null;
+      return { minutes, toFirst: DRIVE_TO_FIRST, span, handover, stops: times.length, firstLabel: clockLabel(first), lastLabel: clockLabel(last), ref: null, source: 'stops' };
+    }
+    const toFirst = Math.max(0, untilFirst);
     const minutes = toFirst + span + handover;
     if (!(minutes > 0) || minutes > 360) return null;
     return { minutes, toFirst, span, handover, stops: times.length, firstLabel: clockLabel(first), lastLabel: clockLabel(last),
