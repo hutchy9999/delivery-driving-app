@@ -1,3 +1,4 @@
+require('./dialog-compat');
 const { chooseProvider } = require('./provider-helper');
 const assert = require('node:assert/strict');
 const { chromium, devices } = require('playwright');

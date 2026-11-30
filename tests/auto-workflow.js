@@ -1,3 +1,4 @@
+require('./dialog-compat');
 const assert=require('node:assert/strict');const {chromium,devices}=require('playwright');
 const base='http://localhost:8765/';
 const file={name:'offer.png',mimeType:'image/png',buffer:Buffer.from('synthetic image')};

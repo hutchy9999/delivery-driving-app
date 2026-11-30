@@ -68,13 +68,11 @@ function renderLearning(view) {
     ? step('done', marks.done, 'Shows your best areas', 'Coloured circles on the map show where profit per hour is highest.')
     : step(S.areas.state, marks[S.areas.state], 'Shows your best areas', 'Coloured circles on the map show where profit per hour is highest.', S.areas.solid + S.areas.early ? { pct: Math.round(S.areas.solid / (S.areas.solid + S.areas.early) * 100), label: `${plural(S.areas.early, 'area')} to go · 3 jobs in each` } : null);
 
-  view.innerHTML = `<a class="btn link" href="#settings">← Settings</a>
-    <h2>How it’s learning</h2>
-    <section class="card lrn-hero">${hero}${waiting}${picking}</section>
+  view.innerHTML = `<section class="card lrn-hero">${hero}${waiting}${picking}</section>
     ${pickup}
-    <section class="card"><h3 class="lrn-h3">What it has learned</h3><div class="lrn-tiles">
+    <section class="card"><h2 class="lrn-h3">What it has learned</h2><div class="lrn-tiles">
       ${tile(T.jobs, 'Jobs', 'recorded from your shifts')}${tile(T.gps, 'GPS-checked', 'jobs with real times, not guesses')}${tile(T.pickups, 'Pickups', 'with a known wait time')}${tile(T.areas, 'Map areas', 'with 3+ jobs, drawn solid')}
     </div></section>
-    <section class="card"><h3 class="lrn-h3">What it can do for you</h3><div class="lrn-steps">${timing}${waits}${areas}</div></section>
+    <section class="card"><h2 class="lrn-h3">What it can do for you</h2><div class="lrn-steps">${timing}${waits}${areas}</div></section>
     <p class="muted small center">Updates after each shift, when you upload your Just Eat summary.</p>`;
 }

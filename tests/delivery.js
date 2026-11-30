@@ -1,3 +1,4 @@
+require('./dialog-compat');
 const {offerField}=require('./offer-helper');
 const { chooseProvider } = require('./provider-helper');
 // End-to-end recording, reload/offline recovery, backups and old-data compatibility.

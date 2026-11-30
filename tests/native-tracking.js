@@ -1,3 +1,4 @@
+require('./dialog-compat');
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const {chromium}=require('playwright');
 const base='http://localhost:8765/';

@@ -1,3 +1,4 @@
+require('./dialog-compat');
 // Runs the REAL bundled OCR engine (no mock) on a synthetic dark-theme offer drawn in the page.
 // Checks it loads entirely from this site (no CDN) and finishes quickly. No real customer data is used.
 const assert=require('node:assert/strict');const {chromium}=require('playwright');

@@ -1,3 +1,4 @@
+require('./dialog-compat');
 const {chromium,devices}=require('playwright');
 const assert=require('node:assert/strict');
 (async()=>{const browser=await chromium.launch();try{

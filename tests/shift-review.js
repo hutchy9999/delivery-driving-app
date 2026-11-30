@@ -1,3 +1,4 @@
+require('./dialog-compat');
 const assert = require('node:assert/strict');
 const { calcShiftReview } = require('../calc');
 const { chromium } = require('playwright');

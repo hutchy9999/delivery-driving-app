@@ -1,3 +1,4 @@
+require('./dialog-compat');
 // Everything the app learns from must survive Backup → wipe → Restore: shifts (with breaks), jobs (with GPS evidence, summary ids and
 // predictions), the offers log, places with waits, settings, platforms and the workflow choice.
 const assert=require('node:assert/strict');const fs=require('node:fs');const {chromium,devices}=require('playwright');

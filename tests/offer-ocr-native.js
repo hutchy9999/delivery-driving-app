@@ -1,3 +1,4 @@
+require('./dialog-compat');
 // The Android app reads screenshots with the phone's own recognizer; the bundled web engine is the fallback.
 const assert=require('node:assert/strict');const {chromium}=require('playwright');
 (async()=>{const browser=await chromium.launch();try{

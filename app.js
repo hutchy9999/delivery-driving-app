@@ -122,6 +122,27 @@ function toast(msg) {
   toast.t = setTimeout(() => { el.hidden = true; }, 2500);
 }
 
+// A native-style confirmation (replaces the browser's "localhost says" box). The first sentence becomes the title.
+// Resolves true on the confirm button, false on Cancel, Esc or the Android back button.
+function confirmDialog(message, { ok = 'OK', cancel = 'Cancel', danger = false } = {}) {
+  return new Promise((resolve) => {
+    const previous = document.activeElement;
+    const text = String(message), cut = text.search(/[?.!](\s|$)/), title = cut > 0 ? text.slice(0, cut + 1) : text, body = cut > 0 ? text.slice(cut + 1).trim() : '';
+    const dialog = document.createElement('dialog');
+    dialog.className = 'app-dialog'; dialog.dataset.appDialog = '';
+    dialog.setAttribute('aria-labelledby', 'app-dialog-title');
+    dialog.innerHTML = `<h2 id="app-dialog-title">${esc(title)}</h2>${body ? `<p>${esc(body)}</p>` : ''}
+      <div class="dialog-actions"><button type="button" data-dialog-cancel>${esc(cancel)}</button><button type="button" data-dialog-confirm class="${danger ? 'danger' : ''}">${esc(ok)}</button></div>`;
+    const finish = (value) => { dialog.close(); dialog.remove(); try { previous?.focus?.(); } catch {} resolve(value); };
+    dialog.querySelector('[data-dialog-confirm]').onclick = () => finish(true);
+    dialog.querySelector('[data-dialog-cancel]').onclick = () => finish(false);
+    dialog.addEventListener('cancel', (event) => { event.preventDefault(); finish(false); });
+    document.body.appendChild(dialog);
+    dialog.showModal();
+    dialog.querySelector('[data-dialog-cancel]').focus();
+  });
+}
+
 const PIN_ICON = '<svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>';
 
 const LONG_SHIFT_HOURS = 12;
@@ -328,6 +349,15 @@ let timer = null;
 let offerScreenshotCancel = null;
 let disposeOfferTraffic = null;
 
+// Screen titles and where the back arrow leads. Screens without a parent are the four main tabs.
+const SCREENS = {
+  '': { title: 'Shift' }, home: { title: 'Shift' }, order: { title: 'Offer' }, areas: { title: 'Pickup areas' }, history: { title: 'History' },
+  settings: { title: 'Settings', parent: '#home' }, learning: { title: 'How it’s learning', parent: '#settings' },
+  end: { title: 'End shift', parent: '#home' }, add: { title: 'Add a past shift', parent: '#history' }, edit: { title: 'Edit shift', parent: '#history' },
+  shift: { title: 'Shift review', parent: '#history' }, 'delivery-edit': { title: 'Edit job', parent: '#history' },
+  places: { title: 'Saved places', parent: '#settings' }, place: { title: 'Saved place', parent: '#places' },
+};
+
 function go(hash) {
   if (location.hash === hash) render();
   else location.hash = hash;
@@ -350,6 +380,14 @@ function render() {
     else b.removeAttribute('aria-current');
   });
   $('#gear').classList.toggle('active', tab === 'settings');
+  // App bar: the screen's own title; a back arrow (to its parent screen) instead of the Settings cog on inner screens.
+  const screen = SCREENS[route] || SCREENS[''];
+  $('#title').textContent = screen.title;
+  const back = $('#nav-back');
+  back.hidden = !screen.parent;
+  back.dataset.parent = screen.parent || '';
+  $('#gear').hidden = !!screen.parent;
+  document.title = screen.title === 'Shift' ? 'Shift Profit' : screen.title + ' · Shift Profit';
 
   switch (route) {
     case 'end': return renderShiftForm(view, 'end');
@@ -371,6 +409,7 @@ function render() {
 window.addEventListener('hashchange', render);
 document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => go('#' + (b.dataset.route || b.dataset.tab))));
 $('#gear').addEventListener('click', () => go('#settings'));
+$('#nav-back').addEventListener('click', () => go($('#nav-back').dataset.parent || '#home'));
 document.addEventListener('click', (e) => {
   const button = e.target.closest('[data-platform]');
   if (!button) return;
@@ -685,9 +724,9 @@ function renderHome(view) {
     }, 15000);
     $('#end').onclick = () => go('#end');
     $('#break').onclick = () => (onBreak ? endBreak() : startBreak());
-    $('#cancel').onclick = () => {
+    $('#cancel').onclick = async () => {
       if (hasUnfinishedOrder()) return renderUnfinishedOrder(view);
-      if (confirm('Cancel this shift? Nothing will be saved.')) {
+      if (await confirmDialog('Cancel this shift? Nothing will be saved.', { ok: 'Cancel shift', cancel: 'Keep shift', danger: true })) {
         store.active = null;
         window.NativeTracking?.endShift();
         render();
@@ -1046,8 +1085,8 @@ function renderShift(view, id) {
 
   $('#edit').onclick = () => go('#edit/' + id);
   $('#done').onclick = () => go('#home');
-  $('#del').onclick = () => {
-    if (!confirm('Delete this shift?')) return;
+  $('#del').onclick = async () => {
+    if (!await confirmDialog('Delete this shift?', { ok: 'Delete', cancel: 'Keep', danger: true })) return;
     store.shifts = store.shifts.filter((x) => x.id !== id);
     toast('Shift deleted');
     location.replace('#history');
@@ -1647,8 +1686,8 @@ function renderOffer(view) {
     }
     render();
   };
-  if ($('#clear')) $('#clear').onclick = () => {
-    if (store.order.acceptedAt && !confirm('Cancel this accepted order? No completed delivery will be saved.')) return;
+  if ($('#clear')) $('#clear').onclick = async () => {
+    if (store.order.acceptedAt && !await confirmDialog('Cancel this accepted order? No completed delivery will be saved.', { ok: 'Cancel order', cancel: 'Keep', danger: true })) return;
     store.order = { ...EMPTY_ORDER }; render();
   };
   if (!simple) showPlace();
@@ -1695,8 +1734,8 @@ function renderPickup(view) {
   if (!place) slot.insertAdjacentHTML('beforebegin', '<button class="btn primary huge" id="arrived">I\'ve arrived</button>');
   $('#arrived').onclick = () => { setOrder({ step: 'waiting', arrivedAt: new Date().toISOString() }); render(); };
   $('#back').onclick = () => { setOrder({ step: 'offer' }); render(); };
-  $('#cancel-pickup').onclick = () => {
-    if (confirm('Cancel this order? No completed delivery will be saved.')) { store.order = { ...EMPTY_ORDER }; render(); }
+  $('#cancel-pickup').onclick = async () => {
+    if (await confirmDialog('Cancel this order? No completed delivery will be saved.', { ok: 'Cancel order', cancel: 'Keep', danger: true })) { store.order = { ...EMPTY_ORDER }; render(); }
   };
 }
 
@@ -1743,8 +1782,8 @@ function renderWaiting(view) {
     setOrder({ step: 'deliver', id: orderId, restaurantName: current?.name || store.order.restaurantName || '', collectedAt: new Date().toISOString() });
     render();
   };
-  $('#cancel-order').onclick = () => {
-    if (!confirm('Cancel this order? The wait time won\'t be saved.')) return;
+  $('#cancel-order').onclick = async () => {
+    if (!await confirmDialog('Cancel this order? The wait time won\'t be saved.', { ok: 'Cancel order', cancel: 'Keep', danger: true })) return;
     store.order = { ...EMPTY_ORDER };
     render();
   };
@@ -1793,8 +1832,8 @@ function renderDeliver(view) {
     render();
     if (captureEnabled()) startDeliveryCapture(delivery.id);
   };
-  $('#cancel-delivery').onclick = () => {
-    if (!confirm(simple ? 'Cancel this job? No completed delivery will be saved.' : 'Cancel this delivery? No completed delivery will be saved. The restaurant wait already recorded will be kept.')) return;
+  $('#cancel-delivery').onclick = async () => {
+    if (!await confirmDialog(simple ? 'Cancel this job? No completed delivery will be saved.' : 'Cancel this delivery? No completed delivery will be saved. The restaurant wait already recorded will be kept.', { ok: 'Cancel job', cancel: 'Keep', danger: true })) return;
     store.order = { ...EMPTY_ORDER };
     render();
   };
@@ -2043,8 +2082,8 @@ function renderPlace(view, id) {
   $('#spot').onclick = () => saveSpot(id, render);
   const clearSpot = $('#clear-spot');
   if (clearSpot) clearSpot.onclick = () => { updatePlace(id, { spot: null }); render(); };
-  $('#delete-place').onclick = () => {
-    if (!confirm(`Delete ${p.name} and its saved parking and wait times?`)) return;
+  $('#delete-place').onclick = async () => {
+    if (!await confirmDialog(`Delete ${p.name} and its saved parking and wait times?`, { ok: 'Delete', cancel: 'Keep', danger: true })) return;
     store.places = store.places.filter((x) => x.id !== id);
     if (store.order.placeId === id) setOrder({ placeId: null });
     toast('Place deleted');
@@ -2335,7 +2374,7 @@ async function importBackup(file) {
     const deliveries = (Array.isArray(data.deliveries) ? data.deliveries : [])
       .filter((d) => d && d.id && (d.workflowMode === 'simple' || (d.collectedAt && !isNaN(new Date(d.collectedAt)))) && d.completedAt && !isNaN(new Date(d.completedAt)));
     const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
-    if (!confirm(`Restore ${count(shifts.length, 'shift')} and ${count(places.length, 'place')} from this backup? It also contains ${count(deliveries.length, 'completed delivery')}. This replaces all records and the current order on the phone.`)) return;
+    if (!await confirmDialog(`Restore ${count(shifts.length, 'shift')} and ${count(places.length, 'place')} from this backup? It also contains ${count(deliveries.length, 'completed delivery')}. This replaces all records and the current order on the phone.`, { ok: 'Restore', cancel: 'Cancel', danger: true })) return;
     if(window.NativeTracking)await window.NativeTracking.restore(data);
     stopDeliveryCapture(); deliveryCapture = null; showDeliveryCapture();
     save('sp.captureDeliveryLocation', data.captureDeliveryLocation !== false);

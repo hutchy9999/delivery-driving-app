@@ -1,3 +1,4 @@
+require('./dialog-compat');
 const assert=require('node:assert/strict');
 const calc=require('../calc');const {chromium,devices}=require('playwright');
 const base='http://localhost:8765/';

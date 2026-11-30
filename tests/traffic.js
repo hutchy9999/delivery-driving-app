@@ -1,3 +1,4 @@
+require('./dialog-compat');
 const {offerField}=require('./offer-helper');
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const {chromium,devices}=require('playwright');

@@ -1,3 +1,4 @@
+require('./dialog-compat');
 const assert=require('node:assert/strict'),fs=require('node:fs');
 const {chromium}=require('playwright');
 (async()=>{const browser=await chromium.launch();try{const context=await browser.newContext({serviceWorkers:'block',acceptDownloads:true});

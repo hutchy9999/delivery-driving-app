@@ -1,3 +1,4 @@
+require('./dialog-compat');
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const path=require('node:path');

@@ -1,3 +1,4 @@
+require('./dialog-compat');
 const {chromium}=require('playwright');const assert=require('node:assert/strict');const path=require('node:path');
 const {calcShiftReview,deliveryWaitMinutes}=require('../calc');
 const job={id:'d',placeId:'p',shiftId:'s',restaurantName:'Pickup at M1 2AQ',fee:7,miles:3,platformId:'just-eat',acceptedAt:'2026-10-25T10:00:00Z',arrivedAt:'2026-10-25T10:05:00Z',collectedAt:'2026-10-25T10:06:00Z',completedAt:'2026-10-25T10:30:00Z'};

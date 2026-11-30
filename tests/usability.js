@@ -1,3 +1,4 @@
+require('./dialog-compat');
 const {offerField}=require('./offer-helper');
 const { chooseProvider } = require('./provider-helper');
 const {chromium}=require('playwright');const assert=require('node:assert/strict');const path=require('node:path');

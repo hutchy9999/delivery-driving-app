@@ -1,3 +1,4 @@
+require('./dialog-compat');
 const {offerField}=require('./offer-helper');
 const assert=require('node:assert/strict');const {parse}=require('../offer-ocr');const {chromium}=require('playwright');const path=require('node:path');const fs=require('node:fs');const axe=fs.readFileSync(require.resolve('axe-core/axe.min.js'),'utf8');
 const text="Just Eat\nTotal pay £8.40\nTotal distance 4.2 miles\nPickup\nMcDonald's Example Road\n10 Example Road M1 2AQ\nDrop-off 1\n20 Other Road M2 3AB\nDrop-off 2\n30 Third Road M3 4CD\nAccept";

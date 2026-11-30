@@ -1,3 +1,4 @@
+require('./dialog-compat');
 const {offerField}=require('./offer-helper');
 // Every screen/state × light/dark × 3 widths. Measures targets, spacing, font sizes, clipping, overflow + axe.
 const { chromium, devices } = require('playwright');

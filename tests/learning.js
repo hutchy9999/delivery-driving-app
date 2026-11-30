@@ -1,3 +1,4 @@
+require('./dialog-compat');
 const assert=require('node:assert/strict');const {chromium,devices}=require('playwright');const fs=require('fs');
 const AXE=fs.readFileSync(require.resolve('axe-core/axe.min.js'),'utf8');
 const base='http://localhost:8765/';
@@ -8,11 +9,11 @@ const S={fuelPrice:1.4,mpg:45,maintPence:5,insurancePerHour:1,goodPerHour:15,okP
   await page.goto(base+'#home');await page.evaluate(()=>localStorage.clear());await page.reload();
   // ---- Reachable from Settings, and back again
   await page.goto(base+'#settings');await page.click('#learning-link');await page.waitForFunction(()=>location.hash==='#learning');
-  assert.match(await page.textContent('h2'),/How it’s learning/);assert.equal(await page.locator('#gear.active').count(),1,'Settings stays highlighted');
+  assert.equal(await page.textContent('#title'),'How it’s learning');assert.equal(await page.locator('#gear.active').count(),1,'Settings stays highlighted');
   assert.match(await page.textContent('.lrn-hero'),/Finish a shift and upload your Just Eat summary/,'empty graph message');
   assert.equal(await page.locator('.lrn-num').allTextContents().then(a=>a.join(',')),'0,0,0,0');assert.equal(await page.locator('.lrn-pending, .lrn-impact').count(),0);
   assert.equal(await page.locator('.lrn-step.locked').count(),3,'nothing unlocked yet');
-  await page.click('text=← Settings');await page.waitForFunction(()=>location.hash==='#settings');
+  await page.click('#nav-back');await page.waitForFunction(()=>location.hash==='#settings');
   // ---- With data
   await page.evaluate(S=>{const now=Date.now(),iso=ms=>new Date(ms).toISOString(),H=3600000,D=86400000;
    const shifts=Array.from({length:8},(_,i)=>({id:'s'+i,start:iso(now-(20-i*2)*D-4*H),end:iso(now-(20-i*2)*D),miles:20,earnings:40+i*5,settings:S}));

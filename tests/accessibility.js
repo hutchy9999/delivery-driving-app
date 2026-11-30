@@ -1,3 +1,4 @@
+require('./dialog-compat');
 const {offerField}=require('./offer-helper');
 const { chooseProvider } = require('./provider-helper');
 // Visits every screen in light and dark mode; runs axe + a 48px tap-target check.
