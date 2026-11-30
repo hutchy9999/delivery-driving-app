@@ -90,6 +90,8 @@
       host.innerHTML=`<h2>Shift GPS</h2><button class="btn primary" id="native-enable">${enabled()?'Turn shift GPS off':'Enable shift GPS'}</button>${enabled()?'<button class="btn" id="native-resume">Resume / check GPS permission</button>':''}<p class="small" role="status">${esc(notice||lastState.reason||(lastState.running?'GPS recording this shift':enabled()?'Ready · recording starts with your shift':'Off'))}</p><p class="muted small">Records your route during a shift, even with the screen locked. Stops at End shift. Stays on this phone.</p><p class="muted small">${num(lastState.miles||0)} mi · ${lastState.samples||0} fixes · ${lastState.gaps||0} gaps</p><button class="btn" id="native-app-settings">Android app permissions & battery</button>`;
       host.querySelector('#native-enable').onclick=async()=>{
         const turningOn=!enabled();
+        // Say what it is for before Android's own permission prompts appear.
+        if(turningOn&&root.confirmDialog&&!await root.confirmDialog('Turn on Shift GPS? It records where you wait and deliver during a shift, so the app can learn your pickup waits and match your jobs. Android will ask for precise location (choose “While using the app”), then notifications. The data stays on this phone.',{ok:'Continue',cancel:'Not now'}))return;
         save('sp.nativeTrackingEnabled',turningOn);failedShift='';
         // Show something at once, then ask Android for permission now (not only when the first shift starts).
         notice=turningOn?'Checking location permission…':'';host.dataset.state='';decorate(true);
@@ -109,7 +111,7 @@
     save('sp.nativeTrackingEnabled',false);await plugin.restoreTracking({data:data.nativeTracking||{}});lastJob='';offerTarget=null;failedShift='';notice='Backup imported. Shift GPS is off until you enable it.';
   }
   const exportFile=async(filename,text,type,includeTracking=false,includeDiagnostics=false)=>{try{return (await plugin.exportFile({filename,text,type,includeTracking,includeDiagnostics})).saved===true;}catch(error){root.Diagnostics?.record('file_save_error',{error:error.name||'Error'});toast(error.message||'Could not save the file');return false;}};
-  function endShift(){lastJob='';offerTarget=null;failedShift='';return plugin.stop().catch(()=>{notice='Could not stop GPS. Use Pause tracking in the Android notification.';});}
+  function endShift(){lastJob='';offerTarget=null;failedShift='';return plugin.stop().catch(()=>{notice='Could not stop GPS. Use Pause GPS in the Android notification.';});}
   // The stored GPS trace for a time window, used after a shift to see which offers were really driven.
   async function points(from,to){
     try{const {points:rows=[]}=await plugin.points({from,to});return rows.map(r=>({at:r[0],lat:r[1],lng:r[2],accuracy:r[3],speed:r[4]}));}

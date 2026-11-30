@@ -13,8 +13,15 @@ function observe() {
   });
   new MutationObserver(check).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['open'] });
 }
+// The shift page keeps its detailed cost and time breakdown in a fold-out that is closed for people. The older detail tests read it,
+// so every test page opens it as soon as it appears (the default-closed state is checked in tests/shift-page.js).
+function openBreakdown() {
+  const open = () => document.querySelectorAll('details.breakdown:not([data-keep-closed]), details#recent-jobs').forEach((d) => { if (!d.dataset.autoOpened) { d.dataset.autoOpened = '1'; d.open = true; } });
+  new MutationObserver(open).observe(document, { subtree: true, childList: true });
+}
 function patchPage(page) {
   if (page.__dialogPatched) return page; page.__dialogPatched = true;
+  page.addInitScript(openBreakdown).catch(() => {});
   const originalOn = page.on.bind(page), handlers = [];
   let installed = false;
   function install() {

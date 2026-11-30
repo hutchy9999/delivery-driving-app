@@ -83,6 +83,7 @@ const SIZES = [['Pixel 7 (412px)', 412], ['small phone (320px)', 320], ['large t
           const [a, ra] = rects[i], [c, rc] = rects[j];
           if (a.contains(c) || c.contains(a) || a.closest('label') === c || c.closest('label') === a) continue;
           if (!!a.closest('.tabs') !== !!c.closest('.tabs')) continue; // fixed bar vs content scrolled behind it
+          { const group = (e) => e.closest('.row-list, .segmented'); if (group(a) && group(a) === group(c)) continue; } // list rows and segments share edges by design; each is still 48px+
           const gapX = Math.max(rc.left - ra.right, ra.left - rc.right), gapY = Math.max(rc.top - ra.bottom, ra.top - rc.bottom);
           if (Math.max(gapX, gapY) < 2) out.close.push(`${name(a)} ↔ ${name(c)}`);
         }

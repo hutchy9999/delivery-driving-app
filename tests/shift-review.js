@@ -23,7 +23,7 @@ assert.equal(calcShiftReview(shift,[{...jobs[0],acceptedAt:jobs[0].completedAt,c
  await page.goto('http://localhost:8765/');
  await page.evaluate(({shift,jobs})=>{localStorage.clear();localStorage['sp.workflowMode']=JSON.stringify('detailed');localStorage['sp.shifts']=JSON.stringify([shift]);localStorage['sp.deliveries']=JSON.stringify(jobs);localStorage['sp.platform']=JSON.stringify('deliveroo');},{shift,jobs});
  await page.goto('http://localhost:8765/#shift/s');await page.reload();
- assert.equal(await page.locator('main > h2').innerText(),'Shift review');
+ assert.equal(await page.locator('#title').innerText(),'Shift review');assert.ok(await page.locator('#shift-hero .hero-earnings').isVisible(),'total earnings first');
  assert.ok((await page.locator('.shift-review').first().innerText()).includes('Recorded deliveries\n2'));
  assert.ok((await page.locator('.shift-review').last().innerText()).includes('+8 mi'));
  for(const theme of ['light','dark']){await page.emulateMedia({colorScheme:theme});for(const width of [320,390]){

@@ -35,27 +35,29 @@ const ok = (cond, msg) => { if (cond) pass++; else { fail++; console.log('FAIL:'
 
   // 2. settings
   ok((await p.textContent('#derived')).includes('£0.14'), 'default fuel/mile shown (1.40, 45mpg = £0.14?) ' + await p.textContent('#derived'));
-  await p.fill('[name=fuelPrice]', '1.70'); await p.fill('[name=mpg]', '32');
-  ok((await p.textContent('#derived')).includes('£0.24'), 'derived fuel/mile updates live');
+  const setSetting = async (name, value) => { await tap(`[data-setting=${name}]`); await p.fill('#sheet-input', String(value)); await p.click('[data-sheet-save]'); await p.waitForTimeout(80); };
+  await setSetting('fuelPrice', '1.70'); await setSetting('mpg', '32');
+  ok((await p.textContent('#derived')).includes('£0.24'), 'derived fuel/mile updates');
   ok(await p.inputValue('[name=insurancePerHour]') === '1.16', 'insurance defaults to £1.16/hr');
   ok(!(await p.$('[name=taxPct]')) && !/tax/i.test(await p.textContent('main')), 'no tax in settings');
   ok(!(await p.$('[name=hoursPerWeek]')) && !(await p.$('[name=otherMonthly]')), 'hours/week and monthly boxes removed');
-  await p.fill('[name=insurancePerHour]', '1.16');
-  await p.fill('[name=maintPence]', '-5');
-  await tap('[data-tab=home]');  // leave without pressing save
+  await tap('[data-setting=maintPence]'); await p.fill('#sheet-input', '-5'); await p.click('[data-sheet-save]');
+  ok(await p.isVisible('#sheet-error'), 'a negative value is rejected in the sheet'); await p.click('[data-sheet-cancel]');
+  await tap('[data-tab=home]');
   const st = await ls('sp.settings');
-  ok(st && st.fuelPrice === 1.7 && st.mpg === 32 && st.insurancePerHour === 1.16 && !('hoursPerWeek' in st), 'settings auto-saved on leaving: ' + JSON.stringify(st));
-  ok(st.maintPence === 0, 'negative maintenance clamped to 0');
+  ok(st && st.fuelPrice === 1.7 && st.mpg === 32 && !('hoursPerWeek' in st), 'settings saved as soon as a sheet is saved: ' + JSON.stringify(st));
+  ok(st.maintPence === 5, 'maintenance kept after a rejected value');
   ok(!(await p.isVisible('.notice')), 'banner gone after settings saved');
   await openSettings();
   ok(await p.inputValue('[name=mpg]') === '32', 'settings shown after reopening');
-  await p.fill('[name=maintPence]', '5');
-  await p.fill('[name=mpg]', '0'); await tap('#sf button[type=submit]');
-  ok((await toast()).includes('MPG'), 'MPG 0 rejected');
+  ok((await p.textContent('[data-value-for=mpg]')).includes('32'), 'row shows the saved value');
+  await tap('[data-setting=mpg]'); await p.fill('#sheet-input', '0'); await p.click('[data-sheet-save]');
+  ok((await p.textContent('#sheet-error')).includes('MPG'), 'MPG 0 rejected'); await p.click('[data-sheet-cancel]');
   ok((await ls('sp.settings')).mpg === 32, 'MPG 0 not saved');
-  await p.fill('[name=mpg]', '32'); await tap('#sf button[type=submit]');
-  ok((await toast()) === 'Settings saved', 'save button toast');
+  await setSetting('maintPence', '5');
+  ok((await toast()) === 'Saved', 'save toast');
   ok((await ls('sp.settings')).maintPence === 5, 'maintenance saved');
+  await p.keyboard.press('Escape');
 
   // 3. tabs
   for (const t of ['order', 'places', 'history', 'home']) {
@@ -146,9 +148,13 @@ const ok = (cond, msg) => { if (cond) pass++; else { fail++; console.log('FAIL:'
   ok(!firstDate.includes('Thu 1 Oct'), 'newest first');
   await tap('.shift-row >> nth=1'); ok((await hash()).startsWith('#shift/'), 'row opens detail');
   // 10. delete
-  dialogAnswer = false; await tap('#del'); ok((await ls('sp.shifts')).length === 2, 'delete dismissed keeps');
-  dialogAnswer = true; await tap('#del');
-  ok((await ls('sp.shifts')).length === 1 && await hash() === '#history', 'delete removes, back to history');
+  await tap('#del');
+  ok((await ls('sp.shifts')).length === 1 && await hash() === '#history', 'delete removes at once, back to history (no confirm box)');
+  ok((await p.textContent('#toast')).includes('Shift deleted') && (await p.textContent('#toast')).includes('Undo'), 'delete offers Undo');
+  await tap('.toast-action'); await p.waitForTimeout(100);
+  ok((await ls('sp.shifts')).length === 2 && (await hash()).startsWith('#shift/'), 'Undo brings the shift back');
+  await tap('#del');
+  ok((await ls('sp.shifts')).length === 1, 'deleted again');
   await tap('text=+ Add a past shift'); ok(await hash() === '#add', 'history add button');
 
   // 11. exports
@@ -209,14 +215,14 @@ const ok = (cond, msg) => { if (cond) pass++; else { fail++; console.log('FAIL:'
   ok(!(await p.textContent('main')).toLowerCase().includes('cheat'), 'no cheat sheet');
   await openSettings();
   await p.evaluate(() => document.querySelectorAll('details.more-details').forEach(d=>{d.open=true;}));
-  await p.fill('[name=goodPerHour]', '20'); await p.fill('[name=okPerHour]', '15'); await p.fill('[name=stopMins]', '5');
+  await setSetting('goodPerHour', '20'); await setSetting('okPerHour', '15'); await setSetting('stopMins', '5');
   await tap('[data-tab=order]');
   await offerField(p, 'fee', '4'); await offerField(p, 'miles', '1.5');
   res = await p.textContent('#order-result');
   ok(res.includes('£18.27/hr') && res.includes('Borderline') && res.includes('11 min') && (await p.textContent('#offer-calculation')).includes('from £20.00/hr, borderline from £15.00/hr'), 'order settings take effect: ' + res.replace(/\s+/g, ' '));
   await openSettings();
   await p.evaluate(() => document.querySelectorAll('details.more-details').forEach(d=>{d.open=true;}));
-  await p.fill('[name=goodPerHour]', '12'); await p.fill('[name=okPerHour]', '10'); await p.fill('[name=stopMins]', '8');
+  await setSetting('goodPerHour', '12'); await setSetting('okPerHour', '10'); await setSetting('stopMins', '8');
   await tap('[data-tab=home]');
 
   // 12c. places + order flow (settings: £1.70/L, 32 MPG, 5p/mile, £1.16/hr, 15 mph, 8 min stops, 3 min handover)
@@ -407,10 +413,10 @@ const ok = (cond, msg) => { if (cond) pass++; else { fail++; console.log('FAIL:'
   ok((await p.textContent('#place-list')).includes('Golden Wok'), 'places search matches the address');
   // Settings: a blank box keeps its value instead of becoming 0
   await openSettings();
-  await p.fill('[name=fuelPrice]', '1.55'); await p.locator('[name=fuelPrice]').blur(); await p.waitForTimeout(60);
-  await p.fill('[name=fuelPrice]', ''); await p.locator('[name=fuelPrice]').blur(); await p.waitForTimeout(60);
-  ok((await ls('sp.settings')).fuelPrice === 1.55 && await p.inputValue('[name=fuelPrice]') === '1.55', 'blank settings box keeps the last value, not 0');
-  await p.fill('[name=fuelPrice]', '1.7'); await p.locator('[name=fuelPrice]').blur();
+  await setSetting('fuelPrice', '1.55');
+  await tap('[data-setting=fuelPrice]'); await p.fill('#sheet-input', ''); await p.click('[data-sheet-save]'); await p.waitForTimeout(80);
+  ok((await ls('sp.settings')).fuelPrice === 1.55 && await p.inputValue('[name=fuelPrice]') === '1.55', 'a blank sheet keeps the last value, not 0');
+  await setSetting('fuelPrice', '1.7');
   // Backup reminder
   await p.evaluate(() => { localStorage.removeItem('sp.lastBackup'); const sh = JSON.parse(localStorage['sp.shifts']); while (sh.length < 3) sh.push({ ...sh[0], id: 'x' + sh.length }); localStorage['sp.shifts'] = JSON.stringify(sh); });
   await tap('[data-tab=home]');

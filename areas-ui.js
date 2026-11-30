@@ -11,14 +11,14 @@ function renderAreas(view) {
   const theme=matchMedia('(prefers-color-scheme: dark)'), themeChanged=()=>draw();
   theme.addEventListener('change',themeChanged);
   disposeAreas = () => { disposed = true; theme.removeEventListener('change',themeChanged); controller?.abort(); observer?.disconnect(); map?.remove(); map = null; };
-  view.innerHTML = `<h2 class="area-title">Pickup areas · profit/hr</h2>
-    <div class="area-map-shell"><div id="earnings-map" aria-label="Pickup area earnings map"></div><div class="area-map-actions" role="group" aria-label="Map controls"><button class="btn" id="area-zoom-in" aria-label="Zoom in">+</button><button class="btn" id="area-zoom-out" aria-label="Zoom out">−</button><button class="btn" id="area-locate">Centre on me</button></div></div>
+  view.innerHTML = `<div class="area-screen"><h2 class="area-title">Pickup areas · profit/hr</h2>
+    <div class="area-map-shell"><div id="earnings-map" aria-label="Pickup area earnings map"></div><div class="area-map-actions" role="group" aria-label="Map controls"><button class="btn" id="area-zoom-in" aria-label="Zoom in">+</button><button class="btn" id="area-zoom-out" aria-label="Zoom out">−</button><button class="btn" id="area-locate" aria-label="Centre on me"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8"/><path d="M12 1v3M12 20v3M1 12h3M20 12h3"/></svg></button></div></div>
     <p class="muted small" id="area-map-status" role="status"></p>
     <p class="muted small" id="area-place-status" role="status"></p>
     <div class="area-legend" aria-label="Earnings colours"><span class="area-good">● ${money(store.settings.goodPerHour)}+/hr</span><span class="area-ok">● ${money(store.settings.okPerHour)}–${money(store.settings.goodPerHour)}/hr</span><span class="area-poor">● Below ${money(store.settings.okPerHour)}/hr</span><span class="area-zone-key"><i aria-hidden="true"></i> Your zone</span></div>
     <p class="muted small" id="area-empty" hidden>Circles appear here as you complete jobs. Dashed = early estimate (under ${EarningsAreas.FIRM_JOBS} jobs).</p>
     <div id="area-selection" aria-live="polite"></div>
-    <div id="area-list"></div>`;
+    <div id="area-list"></div></div>`;
   const $area = selector => view.querySelector(selector);
   const status = message => {$area('#area-map-status').textContent = message;};
   const placeStatus = message => {$area('#area-place-status').textContent = message;};

@@ -39,7 +39,7 @@ public final class ShiftLocationService extends Service implements LocationListe
             Intent open=new Intent(this,MainActivity.class);
             PendingIntent launch=PendingIntent.getActivity(this,0,open,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
             PendingIntent pause=PendingIntent.getService(this,1,new Intent(this,ShiftLocationService.class).setAction(STOP),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
-            Notification note=new NotificationCompat.Builder(this,"shift-gps").setSmallIcon(android.R.drawable.ic_menu_mylocation).setContentTitle("Shift Profit · GPS recording").setContentText("Recording this shift locally. Tap to open.").setContentIntent(launch).setOngoing(true).addAction(0,"Pause tracking",pause).build();
+            Notification note=new NotificationCompat.Builder(this,"shift-gps").setSmallIcon(android.R.drawable.ic_menu_mylocation).setContentTitle("Shift in progress · GPS on").setContentText("Recording where you wait and deliver. It never leaves this phone.").setContentIntent(launch).setOngoing(true).addAction(0,"Pause GPS",pause).build();
             startForeground(NOTIFICATION,note,ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
             long previous=Long.parseLong(store.text("lastFix","0"));if(previous>0&&System.currentTimeMillis()-previous>120000)store.put("gaps",Integer.toString(Integer.parseInt(store.text("gaps","0"))+1));
             running=true;store.put("reason","");

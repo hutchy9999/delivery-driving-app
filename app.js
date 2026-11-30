@@ -114,12 +114,18 @@ function esc(s) {
 
 const $ = (sel, root = document) => root.querySelector(sel);
 
-function toast(msg) {
+function toast(msg, action) {
   const el = $('#toast');
   el.textContent = msg;
+  if (action) {
+    const button = document.createElement('button');
+    button.type = 'button'; button.className = 'toast-action'; button.textContent = action.label;
+    button.onclick = () => { clearTimeout(toast.t); el.hidden = true; action.run(); };
+    el.appendChild(button);
+  }
   el.hidden = false;
   clearTimeout(toast.t);
-  toast.t = setTimeout(() => { el.hidden = true; }, 2500);
+  toast.t = setTimeout(() => { el.hidden = true; }, action ? 7000 : 2500);
 }
 
 // A native-style confirmation (replaces the browser's "localhost says" box). The first sentence becomes the title.
@@ -867,7 +873,7 @@ function setupSummaryImport(shift, read, f) {
     } finally { input.value = ''; }
   };
   setState('idle');
-  return { other() { return imported && imported.summary.total !== null && imported.summary.missing > 0 ? imported.summary.missing / 100 : 0; },
+  return { has() { return !!imported; }, other() { return imported && imported.summary.total !== null && imported.summary.missing > 0 ? imported.summary.missing / 100 : 0; },
   apply() {
     if (!imported) return 0;
     const { plan } = imported;
@@ -911,10 +917,11 @@ function renderShiftForm(view, mode, id) {
         <input name="breakMins" type="number" inputmode="decimal" step="1" min="0" value="${Math.round(breakMinutes(shift, shift.end))}"></label>`;
   const noteField = `<label class="field"><span>Note <small>(optional)</small></span>
         <input name="note" type="text" value="${esc(shift.note)}" maxlength="120"></label>`;
-  const heading = { end: 'End shift', add: 'Add a past shift', edit: 'Edit shift' }[mode];
+  // The Just Eat summary can be added when the shift ends, or later to a shift that has none.
+  const withSummary = mode === 'end' || (mode === 'edit' && !store.deliveries.some((d) => d.shiftId === shift.id && d.source === 'summary'));
   view.innerHTML = `
     <form id="f" class="end-form" novalidate>
-      ${mode === 'end' ? `<section class="summary-import" id="summary-import" data-state="idle" aria-labelledby="summary-heading">
+      ${withSummary ? `<section class="summary-import" id="summary-import" data-state="idle" aria-labelledby="summary-heading">
         <h2 id="summary-heading">Add your Just Eat summary</h2>
         <p class="muted small">Today’s earnings summary: up to ${SUMMARY_MAX} screenshots, selected together.</p>
         <input id="summary-files" class="sr-file" type="file" multiple accept="image/png,image/jpeg,image/webp,image/bmp">
@@ -994,7 +1001,7 @@ function renderShiftForm(view, mode, id) {
     });
   }
   updatePreview();
-  const summaryImport = mode === 'end' ? setupSummaryImport(shift, read, f) : null;
+  const summaryImport = withSummary ? setupSummaryImport(shift, read, f) : null;
   if (mode !== 'edit') f.earnings.focus();
 
   f.onsubmit = (e) => {
@@ -1027,6 +1034,8 @@ function renderShiftForm(view, mode, id) {
 
     // Ending the shift while on a break: the break runs to the finish time.
     if (mode === 'end' && endedOnBreak && s.breaks?.length) s.breaks = s.breaks.map((b, i) => (i === s.breaks.length - 1 ? { ...b, end: s.end } : b));
+    // Remember a shift saved without its summary, so History can flag it and the shift page can offer to add it later.
+    if (summaryImport?.has?.()) delete s.noSummary; else if (mode === 'end' && workflowMode() === 'auto') s.noSummary = true;
     const other = summaryImport?.other?.() || 0;
     if (other > 0) s.otherEarnings = other; else delete s.otherEarnings;
     summaryImport?.apply();
@@ -1051,11 +1060,27 @@ function renderShift(view, id) {
   const review = calcShiftReview(shift, store.deliveries);
   const line = (label, value, cls = '') => `<div class="line ${cls}"><span>${label}</span><b>${value}</b></div>`;
 
+  const jobs = store.deliveries.filter((d) => d.shiftId === shift.id).sort((x, y) => new Date(x.completedAt) - new Date(y.completedAt));
+  const hasSummary = jobs.some((d) => d.source === 'summary');
+  const offersChecked = store.offers.filter((o) => o.shiftId === shift.id).length;
+  const dropArea = (d) => { const pc = TrafficModel.postcode((d.offerDetails?.dropoffs || []).slice(-1)[0]); return pc ? pc.split(' ')[0] : ''; };
+  const waitOf = (d) => { const m = d.collectionStop?.eligible === true && Number.isFinite(+d.collectionStop.minutes) ? +d.collectionStop.minutes : deliveryWaitMinutes(d); return Number.isFinite(m) && m >= 0 ? `waited ${Math.round(m)} min` : ''; };
+  const jobRow = (d) => `<div class="job-row"><span class="when">${timeLabel(d.completedAt)}</span><span class="what"><b>${esc(d.restaurantName || 'Job')}</b><small>${[dropArea(d) ? '→ ' + esc(dropArea(d)) : '', +d.miles > 0 ? num(+d.miles) + ' mi' : '', waitOf(d)].filter(Boolean).join(' · ')}</small></span><span class="pay">${money(+d.fee || 0)}</span></div>`;
+  const other = Number(shift.otherEarnings) || 0;
+  const grade = r.profitPerHour >= store.settings.goodPerHour ? 'good' : r.profitPerHour >= store.settings.okPerHour ? 'ok' : 'poor';
+
   view.innerHTML = `
-    <h2>Shift review</h2>
-    <p class="muted">${dateLabel(shift.start)} · ${timeLabel(shift.start)}–${timeLabel(shift.end)}</p>
-    <p class="muted small">All platforms · full shift totals, including shared time and expenses</p>
-    ${shift.note ? `<p class="muted">${esc(shift.note)}</p>` : ''}
+    <p class="muted shift-when">${dateLabel(shift.start)} · ${timeLabel(shift.start)}–${timeLabel(shift.end)} · ${duration(r.hours)} worked${shift.note ? ' · ' + esc(shift.note) : ''}</p>
+    <section class="card shift-hero" id="shift-hero">
+      <div class="muted small">Total earnings</div>
+      <div class="hero-earnings">${money(shift.earnings)}</div>
+      <div class="chips-row"><span class="chip ${grade}">${money(r.profitPerHour)}/hr profit</span><span class="chip">${money(r.profit)} after costs</span>${jobs.length ? `<span class="chip">${jobs.length} job${jobs.length === 1 ? '' : 's'}</span>` : ''}</div>
+    </section>
+    ${!hasSummary && shift.noSummary ? `<div class="summary-missing" id="no-summary"><b>No Just Eat summary yet</b><span>Add it to see this shift’s jobs. Your total stays as saved.</span></div><button class="btn tonal" id="add-summary">Add Just Eat summary</button>` : ''}
+    ${jobs.length || other > 0 ? `<h2 class="list-title">Jobs${jobs.length ? ` · ${jobs.length}` : ''}</h2>
+      <div class="job-rows" id="job-rows">${jobs.map(jobRow).join('')}${other > 0 ? `<div class="job-row" id="other-earnings"><span class="when"></span><span class="what"><b>Other earnings</b><small>Not itemised in the screenshots</small></span><span class="pay">${money(other)}</span></div>` : ''}
+        ${offersChecked ? `<div class="job-foot">Offers checked: ${offersChecked} · taken: ${jobs.length}</div>` : ''}</div>` : (!shift.noSummary ? '<p class="muted small">No individual jobs recorded for this shift.</p>' : '')}
+    <details class="card breakdown" id="breakdown"><summary>Costs and time breakdown</summary>
     <div class="card">
       <div class="big ${profitClass(r.profitPerHour)}">${money(r.profitPerHour)}<span>/hr profit</span></div>
       <p class="muted center">Your apps paid ${money(r.grossPerHour)}/hr before costs</p>
@@ -1100,6 +1125,7 @@ function renderShift(view, id) {
       <p class="muted small">Worked out with petrol at ${money(s.fuelPrice)}/L and ${num(s.mpg)} MPG.</p>
     </div>
     ${deliveryHistory(filterDeliveries(store.deliveries.filter((d) => d.shiftId === shift.id)))}
+    </details>
     <div class="actions">
       <button class="btn" id="edit">Edit</button>
       <button class="btn danger-outline" id="del">Delete</button>
@@ -1108,10 +1134,14 @@ function renderShift(view, id) {
 
   $('#edit').onclick = () => go('#edit/' + id);
   $('#done').onclick = () => go('#home');
-  $('#del').onclick = async () => {
-    if (!await confirmDialog('Delete this shift?', { ok: 'Delete', cancel: 'Keep', danger: true })) return;
+  const addSummary = $('#add-summary');
+  if (addSummary) addSummary.onclick = () => go('#edit/' + id);
+  // Deleting is instant and can be undone from the message that appears (no "Are you sure?" box).
+  $('#del').onclick = () => {
+    const removed = store.shifts.find((x) => x.id === id);
+    if (!removed) return;
     store.shifts = store.shifts.filter((x) => x.id !== id);
-    toast('Shift deleted');
+    toast('Shift deleted', { label: 'Undo', run: () => { store.shifts = [...store.shifts.filter((x) => x.id !== id), removed].sort((p, q) => new Date(q.start) - new Date(p.start)); toast('Shift restored'); go('#shift/' + id); } });
     location.replace('#history');
   };
 }
@@ -2128,7 +2158,9 @@ function renderPlace(view, id) {
 function renderHistory(view) {
   const deliveries = filterDeliveries(store.deliveries);
   const related = new Set(deliveries.map((d) => d.shiftId));
-  const shifts = store.platform === 'all' ? store.shifts : store.shifts.filter((s) => related.has(s.id));
+  // A shift with no recorded jobs at all (for example one saved before its Just Eat summary was added) is always listed.
+  const withJobs = new Set(store.deliveries.map((d) => d.shiftId));
+  const shifts = store.platform === 'all' ? store.shifts : store.shifts.filter((s) => related.has(s.id) || !withJobs.has(s.id));
   const overview = platformSummary(todaysDeliveries(), 'Today');
   if (!shifts.length) {
     view.innerHTML = `
@@ -2145,33 +2177,31 @@ function renderHistory(view) {
     groups.get(key).push(s);
   }
 
-  let html = `${overview}<button class="btn" onclick="location.hash='#add'">+ Add a past shift</button>${deliveryHistory(deliveries)}
-    <h2>All platforms · ${store.platform === 'all' ? 'shifts' : 'linked shifts'}</h2>
-    <p class="muted small">Full shift totals include shared waiting, mileage and expenses across platforms.</p>`;
+  const jobsByShift = new Map();
+  for (const d of store.deliveries) jobsByShift.set(d.shiftId, (jobsByShift.get(d.shiftId) || 0) + 1);
+  let html = `${learningRow()}`;
   for (const [key, list] of groups) {
-    const t = sumResults(list.map(calcShift));
+    const total = list.reduce((sum, s) => sum + (Number(s.earnings) || 0), 0);
     html += `
       <div class="week">
-        <div class="week-head">
-          <span>Week of ${dateLabel(key)}</span>
-          <span class="${profitClass(t.profit)}">${money(t.profit)} · ${money(t.profitPerHour)}/hr</span>
-        </div>
+        <div class="week-head"><span>Week of ${dateLabel(key)}</span><span>${money(total)}</span></div>
+        <div class="row-list">
         ${list.map((s) => {
-          const r = calcShift(s);
+          const r = calcShift(s), jobs = jobsByShift.get(s.id) || 0;
           return `
-            <a class="shift-row" href="#shift/${esc(s.id)}">
-              <div>
-                <b>${dateLabel(s.start)}</b>
-                <small>${timeLabel(s.start)}–${timeLabel(s.end)} · ${duration(r.hours)} · ${num(r.miles, 0)} mi${s.note ? ' · ' + esc(s.note) : ''}</small>
-              </div>
-              <div class="right">
-                <b class="${profitClass(r.profitPerHour)}">${money(r.profitPerHour)}/hr</b>
-                <small>${money(r.profit)}</small>
-              </div>
+            <a class="setting-row shift-row" href="#shift/${esc(s.id)}">
+              <span class="row-text"><b>${dateLabel(s.start)}</b>
+                <small>${timeLabel(s.start)}–${timeLabel(s.end)} · ${duration(r.hours)}${jobs ? ` · ${jobs} job${jobs === 1 ? '' : 's'}` : ''}${s.note ? ' · ' + esc(s.note) : ''}</small></span>
+              ${s.noSummary && !jobs ? '<span class="tag warn">No summary</span>' : ''}
+              <b class="amount">${money(s.earnings)}</b>${CHEVRON}
             </a>`;
         }).join('')}
+        </div>
       </div>`;
   }
+  html += `<button class="btn tonal" onclick="location.hash='#add'">+ Add a past shift</button>
+    <details class="card more-details" id="recent-jobs"><summary>Recent jobs and today</summary>${overview}${deliveryHistory(deliveries)}
+      <p class="muted small">Full shift totals include shared waiting, mileage and expenses across platforms.</p></details>`;
   view.innerHTML = html;
 }
 
@@ -2186,47 +2216,76 @@ function buildLabel() {
   return `Android app · build ${build.run}${build.commit ? ` (${build.commit})` : ''}${when}`;
 }
 
+// Settings are list rows; tapping one opens a bottom sheet with a single large number box. The hidden form #sf holds the values.
+const SETTING_ROWS = {
+  fuelPrice: { label: 'Petrol price', unit: '£ per litre', step: '0.001', show: (v) => `£${(Math.round(v * 1000) / 1000).toFixed(Math.round(v * 100) === v * 100 ? 2 : 3)} / litre` },
+  mpg: { label: 'Average MPG', unit: 'miles per gallon (UK)', step: '0.1', show: (v) => `${num(v)} mpg` },
+  maintPence: { label: 'Maintenance', unit: 'pence per mile (5–10p is typical)', step: '0.1', show: (v) => `${num(v)}p / mile` },
+  insurancePerHour: { label: 'Insurance', unit: '£ per hour on shift', step: '0.01', show: (v) => `${money(v)} / hour` },
+  goodPerHour: { label: 'Worth taking from', unit: '£ per hour', step: '0.01', show: (v) => `${money(v)} / hr` },
+  okPerHour: { label: 'Borderline from', unit: '£ per hour', step: '0.01', show: (v) => `${money(v)} / hr` },
+  townMph: { label: 'Average town speed', unit: 'miles per hour', step: '1', show: (v) => `${num(v)} mph` },
+  stopMins: { label: 'Stop time per order', unit: 'minutes, for restaurants you haven’t timed', step: '1', show: (v) => `${num(v)} min` },
+  handoverMins: { label: 'Parking & handover', unit: 'minutes', step: '1', show: (v) => `${num(v)} min` },
+};
+const CHEVRON = '<svg class="row-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
+
+// A native-style bottom sheet for editing one number. Resolves to the new text, or null if cancelled.
+function numberSheet({ title, unit, step, value, validate }) {
+  return new Promise((resolve) => {
+    const previous = document.activeElement;
+    const dialog = document.createElement('dialog');
+    dialog.className = 'app-sheet'; dialog.dataset.appSheet = ''; dialog.setAttribute('aria-labelledby', 'sheet-title');
+    dialog.innerHTML = `<form novalidate><div class="grab" aria-hidden="true"></div>
+      <h2 id="sheet-title">${esc(title)}</h2><p class="muted">${esc(unit)}</p>
+      <input id="sheet-input" type="number" inputmode="decimal" step="${esc(step)}" min="0" value="${esc(value)}" aria-label="${esc(title)}">
+      <p class="error" id="sheet-error" role="alert" hidden></p>
+      <div class="sheet-actions"><button type="button" class="btn tonal" data-sheet-cancel>Cancel</button><button type="submit" class="btn primary" data-sheet-save>Save</button></div></form>`;
+    const finish = (result) => { dialog.close(); dialog.remove(); try { previous?.focus?.(); } catch {} resolve(result); };
+    dialog.querySelector('[data-sheet-cancel]').onclick = () => finish(null);
+    dialog.addEventListener('cancel', (event) => { event.preventDefault(); finish(null); });
+    dialog.addEventListener('click', (event) => { if (event.target === dialog) finish(null); });
+    dialog.querySelector('form').onsubmit = (event) => {
+      event.preventDefault();
+      const text = dialog.querySelector('#sheet-input').value.trim();
+      const problem = text === '' ? '' : validate?.(parseFloat(text));
+      if (problem) { const el = dialog.querySelector('#sheet-error'); el.textContent = problem; el.hidden = false; return; }
+      finish(text);
+    };
+    document.body.appendChild(dialog);
+    dialog.showModal();
+    const input = dialog.querySelector('#sheet-input'); input.focus(); input.select();
+  });
+}
+
 function renderSettings(view) {
   const s = store.settings;
-  const field = (name, label, hint, step = '0.01', form = '') => `
-    <label class="field">
-      <span>${label}${hint ? ` <small>${hint}</small>` : ''}</span>
-      <input name="${name}" type="number" inputmode="decimal" step="${step}" min="0" value="${esc(s[name])}"${form ? ` form="${form}"` : ''}>
-    </label>`;
+  const settingRow = (name) => `<button type="button" class="setting-row" data-setting="${name}"><span class="row-text"><b>${SETTING_ROWS[name].label}</b></span><span class="row-value" data-value-for="${name}">${SETTING_ROWS[name].show(s[name])}</span>${CHEVRON}</button>`;
+  const hiddenInput = (name) => `<input name="${name}" type="number" step="${SETTING_ROWS[name].step}" min="0" value="${esc(s[name])}" tabindex="-1">`;
+  const lastBackup = store.lastBackup ? `${dateLabel(store.lastBackup)} (${Math.floor(hoursSince(store.lastBackup) / 24)} days ago)` : 'never';
+  const dataIcon = (path) => `<span class="row-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="${path}"/></svg></span>`;
 
   view.innerHTML = `
-    <a class="btn" id="learning-link" href="#learning">How it’s learning</a>
-    <section class="card">
-      <h2>Job workflow</h2>
-      <div class="chips three workflow" role="group" aria-label="Job workflow">
-        <button type="button" data-workflow="auto" aria-pressed="${workflowMode() === 'auto'}">Automatic</button>
-        <button type="button" data-workflow="simple" aria-pressed="${workflowMode() === 'simple'}">Simple</button>
-        <button type="button" data-workflow="detailed" aria-pressed="${workflowMode() === 'detailed'}">Detailed</button>
-      </div>
-      <p class="muted small">Automatic: no Confirm or Finish taps; upload your Just Eat summary when you end the shift. Simple: Confirm, then Finish job. Detailed adds restaurant and timing steps. Applies to your next job.</p>
-    </section>
-    <form id="sf" class="card" novalidate>
-      <h2>Car & fuel</h2>
-      ${field('fuelPrice', 'Petrol price (£ per litre)', '', '0.001')}
-      ${field('mpg', 'Average MPG', '(UK)', '0.1')}
-      ${field('maintPence', 'Maintenance (pence per mile)', '(5–10p is typical)', '0.1')}
-      <h2>Insurance</h2>
-      ${field('insurancePerHour', 'Insurance (£ per hour on shift)', '')}
-      <h2>Order calculator</h2>
-      ${field('goodPerHour', 'Worth taking from (£ per hour)', '')}
-      ${field('okPerHour', 'Borderline from (£ per hour)', '')}
-      <div id="derived" class="preview"></div>
-      <button class="btn primary huge" type="submit">Save settings</button>
-      <p class="muted small">Saves automatically. Only affects new shifts.</p>
-    </form>
+    <a class="row-link" id="learning-link" href="#learning"><span class="row-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 18l4-6 4 3 4-8 4 5"/></svg></span><span class="row-text"><b>How it’s learning</b><small>Profit per hour, waits, areas</small></span>${CHEVRON}</a>
+    <h2 class="list-title">Job workflow</h2>
+    <div class="segmented workflow" role="group" aria-label="Job workflow">
+      <button type="button" data-workflow="auto" aria-pressed="${workflowMode() === 'auto'}">Automatic</button>
+      <button type="button" data-workflow="simple" aria-pressed="${workflowMode() === 'simple'}">Simple</button>
+      <button type="button" data-workflow="detailed" aria-pressed="${workflowMode() === 'detailed'}">Detailed</button>
+    </div>
+    <p class="muted small list-note">Automatic: no Confirm or Finish taps; upload your Just Eat summary when you end the shift. Applies to your next job.</p>
+    <form id="sf" hidden novalidate>${Object.keys(SETTING_ROWS).map(hiddenInput).join('')}</form>
+    <h2 class="list-title">Your costs</h2>
+    <div class="row-list">${['fuelPrice', 'mpg', 'maintPence', 'insurancePerHour'].map(settingRow).join('')}</div>
+    <div id="derived" class="list-note small"></div>
+    <h2 class="list-title">Decision colours</h2>
+    <div class="row-list">${['goodPerHour', 'okPerHour'].map(settingRow).join('')}</div>
 
     <details class="card more-details" id="settings-more">
       <summary>More settings</summary>
       <div class="settings-sub">
         <h2>Order estimates</h2>
-        ${field('townMph', 'Average town speed (mph)', '', '1', 'sf')}
-        ${field('stopMins', 'Stop time per order (minutes)', '(restaurants you haven\'t timed)', '1', 'sf')}
-        ${field('handoverMins', 'Parking & handover (minutes)', '', '1', 'sf')}
+        <div class="row-list inner">${['townMph', 'stopMins', 'handoverMins'].map(settingRow).join('')}</div>
       </div>
       <div class="settings-sub">
         <h2>Delivery location</h2>
@@ -2252,16 +2311,15 @@ function renderSettings(view) {
       </div>
     </details>
 
-    <div class="card">
-      <h2>Your data</h2>
-      <p class="muted small">Stored only on this phone. Back up now and then: uninstalling deletes everything.</p>
-      <p class="small"><b>Last backup:</b> ${store.lastBackup ? `${dateLabel(store.lastBackup)} (${Math.floor(hoursSince(store.lastBackup) / 24)} days ago)` : 'never'}</p>
-      <a class="btn" href="#places">Saved places</a>
-      <button class="btn" id="csv">Export shifts as spreadsheet (CSV)</button>
-      <button class="btn" id="backup">Download backup file</button>
-      <button class="btn" id="restore">Restore from backup file</button>
+    <h2 class="list-title">Your data</h2>
+    <div class="row-list">
+      <button type="button" class="setting-row" id="backup">${dataIcon('M12 4v11M7 10l5 5 5-5M5 20h14')}<span class="row-text"><b>Download backup file</b><small>Last backup: ${lastBackup}</small></span>${CHEVRON}</button>
+      <button type="button" class="setting-row" id="restore">${dataIcon('M12 20V9M7 14l5-5 5 5M5 4h14')}<span class="row-text"><b>Restore from backup file</b><small>Replaces everything on this phone</small></span>${CHEVRON}</button>
+      <button type="button" class="setting-row" id="csv">${dataIcon('M5 4h14v16H5zM9 9h6M9 13h6')}<span class="row-text"><b>Export shifts as spreadsheet (CSV)</b></span>${CHEVRON}</button>
+      <a class="setting-row" href="#places">${dataIcon('M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z')}<span class="row-text"><b>Saved places</b></span>${CHEVRON}</a>
       <input type="file" id="file" accept=".json,application/json" hidden>
     </div>
+    <p class="muted small list-note">Stored only on this phone. Back up now and then: uninstalling deletes everything.</p>
     <p class="center"><a class="btn link" href="privacy.html" target="_blank" rel="noopener">Privacy</a> <a class="btn link" href="terms.html" target="_blank" rel="noopener">Terms</a></p>
     <p class="muted small center" id="build-info">${esc(buildLabel())}</p>`;
 
@@ -2303,32 +2361,25 @@ function renderSettings(view) {
   };
   const updateDerived = () => {
     const d = read();
-    $('#derived').innerHTML = `
-      <div class="line"><span>Fuel cost per mile</span><b>${money(fuelCostPerMile(d))}</b></div>`;
+    $('#derived').innerHTML = `Fuel cost per mile: <b>${money(fuelCostPerMile(d))}</b>. Costs only affect new shifts.`;
   };
-  // Saved automatically when a box is changed, so nothing is lost by switching tabs.
-  const persist = (announce) => {
-    const d = read();
-    if (d.mpg <= 0) return toast('MPG must be more than 0');
-    store.settings = {...store.settings,...d};
-    if (announce) toast('Settings saved');
+  const refreshRows = () => {
+    const d = store.settings;
+    document.querySelectorAll('[data-value-for]').forEach((el) => { el.textContent = SETTING_ROWS[el.dataset.valueFor].show(d[el.dataset.valueFor]); });
+    updateDerived();
   };
-  f.addEventListener('input', updateDerived);
-  f.addEventListener('change', (e) => {
-    if (e.target.value.trim() === '') e.target.value = store.settings[e.target.name];
-    persist(false);
-  });
-  $('#settings-more').addEventListener('change', (e) => {
-    if (e.target.form !== f) return;
-    if (e.target.value.trim() === '') e.target.value = store.settings[e.target.name];
-    persist(false);
+  document.querySelectorAll('.setting-row[data-setting]').forEach((row) => {
+    row.onclick = async () => {
+      const name = row.dataset.setting, spec = SETTING_ROWS[name];
+      const text = await numberSheet({ title: spec.label, unit: spec.unit, step: spec.step, value: store.settings[name], validate: (v) => (Number.isNaN(v) ? 'Enter a number.' : name === 'mpg' && v <= 0 ? 'MPG must be more than 0' : v < 0 ? 'Enter 0 or more.' : '') });
+      if (text === null || text === '') return;
+      f[name].value = text;
+      store.settings = { ...store.settings, ...read() };
+      refreshRows();
+      toast('Saved');
+    };
   });
   updateDerived();
-
-  f.onsubmit = (e) => {
-    e.preventDefault();
-    persist(true);
-  };
 
   const area = $('#area');
   area.addEventListener('change', async () => {

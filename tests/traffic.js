@@ -26,7 +26,7 @@ const details={fee:12,miles:9,pickup:"McDonald's, Salford M5 3AA",dropoffs:['Cus
  assert.equal(await page.locator('#traffic-settings-form, #traffic-key').count(),0,'no traffic settings on the Settings page');
  await page.evaluate(({key})=>{localStorage.setItem('sp.etaDefault','1');localStorage.setItem('sp.googleRoutesKey',JSON.stringify(key));localStorage.setItem('sp.trafficEnabled','true');store.settings={...store.settings,trafficWaitMins:8};},{key});await page.reload();
  // Ordinary fuel changes preserve the separate wait setting.
- await page.fill('[name=fuelPrice]','1.4');await page.locator('[name=fuelPrice]').blur();assert.equal(await page.evaluate(()=>JSON.parse(localStorage['sp.settings']).trafficWaitMins),8);
+ await page.click('[data-setting=fuelPrice]');await page.fill('#sheet-input','1.4');await page.click('[data-sheet-save]');assert.equal(await page.evaluate(()=>JSON.parse(localStorage['sp.settings']).trafficWaitMins),8);
  await page.goto(BASE+'#order');await page.locator('#take').waitFor();assert.equal(await page.evaluate(()=>geoCalls),0,'no GPS until an offer action');
  const ocr=async(mode='good')=>page.evaluate(({details,mode})=>{OfferOCR.read=async()=>mode==='pending'?new Promise(resolve=>window.finishOCR=()=>resolve(details)):details;},{details,mode});
  await ocr();await page.setInputFiles('#offer-screenshot',file);await page.getByText('Traffic included ·',{exact:false}).waitFor();
