@@ -22,7 +22,8 @@ const BASE='http://localhost:8765/';
  await page.waitForFunction(()=>{const link=document.querySelector('#area-navigate').getBoundingClientRect();return link.top>=0&&link.bottom<document.querySelector('.tabs').getBoundingClientRect().top;},{},{timeout:3000});
  await page.click('.area-records > summary');assert.equal(await page.locator('#area-selection .delivery-record').count(),6);
  await page.click('#area-close');assert.equal(await nav.count(),0);
- await page.goto(BASE+'#settings');await page.click('a[href="#places"]');await page.locator('#place-search').waitFor();assert.equal(await page.locator('.area-tabs').count(),0);assert.equal(await page.locator('.place-row').count(),2);await page.fill('#place-search','Ordsall');await page.locator('.place-row').click();await page.locator('input[name=name]').waitFor();assert.match(await page.textContent('main'),/Edit place/);
+ // Saved places pages are gone: the map is the only place view, and Settings has no link to one.
+ await page.goto(BASE+'#settings');assert.equal(await page.locator('a[href="#places"]').count(),0);
  await page.goto(BASE+'#areas');await page.click('#area-zoom-in');await page.click('#area-zoom-out');
  // Tiny screens, both themes, map details and keyboard-accessible list.
  for(const colorScheme of ['light','dark'])for(const width of [320,393,560]){

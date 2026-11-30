@@ -1,6 +1,5 @@
 require('./dialog-compat');
 const {offerField}=require('./offer-helper');
-const { chooseProvider } = require('./provider-helper');
 // Visits every screen in light and dark mode; runs axe + a 48px tap-target check.
 const { chromium, devices } = require('playwright');
 const fs = require('fs');
@@ -18,24 +17,16 @@ const MIN = 48;
     await p.goto('http://localhost:8765/');
     const shift = { id: 'abc', start: '2026-10-20T10:00:00Z', end: '2026-10-20T15:00:00Z', startOdo: '100', endOdo: '130', miles: 30, earnings: 75, note: 'rainy', settings: { fuelPrice: 1.7, mpg: 32, maintPence: 5, insurancePerHour: 1.16 } };
     const screens = [
-      ['home-empty', async () => { await p.evaluate(() => {localStorage.clear();localStorage['sp.workflowMode']=JSON.stringify('detailed');}); await p.goto('http://localhost:8765/#home'); }],
+      ['home-empty', async () => { await p.evaluate(() => {localStorage.clear();}); await p.goto('http://localhost:8765/#home'); }],
       ['settings', async () => p.goto('http://localhost:8765/#settings')],
       ['history-empty', async () => p.goto('http://localhost:8765/#history')],
       ['add', async () => p.goto('http://localhost:8765/#add')],
       ['home-data', async () => { await p.evaluate(s => { localStorage['sp.shifts'] = JSON.stringify([s]); localStorage['sp.settings'] = JSON.stringify(s.settings); }, shift); await p.goto('http://localhost:8765/#history'); await p.goto('http://localhost:8765/#home'); }],
       ['history', async () => p.goto('http://localhost:8765/#history')],
-      ['order-overview', async () => p.goto('http://localhost:8765/#order')],
-      ['order-empty', async () => { await chooseProvider(p, 'just-eat'); }],
+      ['order-empty', async () => p.goto('http://localhost:8765/#order')],
       ['order-good', async () => { await offerField(p, 'fee', '4'); await offerField(p, 'miles', '1.5'); }],
       ['order-ok', async () => { await offerField(p, 'fee', '5'); await offerField(p, 'miles', '3'); }],
       ['order-poor', async () => { await offerField(p, 'fee', '5'); await offerField(p, 'miles', '7'); }],
-      ['order-picker', async () => { await p.fill('.picker-input', 'nand'); await p.waitForTimeout(600); }],
-      ['pickup-new', async () => { await p.evaluate(() => { localStorage['sp.places'] = JSON.stringify([{ id: 'p1', name: "Nando's", area: '', note: '', parkType: '', parkLimit: '', ease: '', spot: null, waits: [] }]); localStorage['sp.order'] = JSON.stringify({ step: 'pickup', fee: '5', miles: '2', mins: '', placeId: 'p1' }); }); await p.goto('http://localhost:8765/#history'); await p.goto('http://localhost:8765/#order'); }],
-      ['waiting', async () => { await p.click('#arrived'); }],
-      ['delivering', async () => { await p.click('#got'); }],
-      ['pickup-known', async () => { await p.evaluate(() => { localStorage['sp.places'] = JSON.stringify([{ id: 'p1', name: "Nando's", area: 'High St', note: 'Bays on Mill St', parkType: 'street', parkLimit: '60', ease: 'tricky', spot: { lat: 51.5, lng: -0.12, accuracy: 10, savedAt: '2026-10-20T10:00:00Z' }, waits: [{ at: '2026-10-20T10:00:00Z', mins: 7 }] }]); localStorage['sp.order'] = JSON.stringify({ step: 'pickup', placeId: 'p1' }); }); await p.goto('http://localhost:8765/#history'); await p.goto('http://localhost:8765/#order'); }],
-      ['places', async () => p.goto('http://localhost:8765/#places')],
-      ['place', async () => p.goto('http://localhost:8765/#place/p1')],
       ['shift', async () => p.goto('http://localhost:8765/#shift/abc')],
       ['edit', async () => p.goto('http://localhost:8765/#edit/abc')],
       ['active', async () => { await p.goto('http://localhost:8765/#home'); await p.click('#start'); }],

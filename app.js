@@ -263,11 +263,6 @@ $('#nav-back').addEventListener('click', () => go($('#nav-back').dataset.parent 
 // ---------- Interactive profit charts ----------
 
 const CHART_DAYS = 14;
-const CH = 180, CL = 46, CR = 14, CT = 12, CB = 30;
-let CW = 340;
-let chartSelection = null;
-let chartDragging = false;
-const chartWidth = () => Math.max(200, Math.round(Math.min(window.innerWidth, 560) - 66));
 const shortDate = (d) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 
 function dailyTotals(shifts) {
@@ -299,11 +294,6 @@ function dailyTotals(shifts) {
   return days;
 }
 
-function niceStep(range) {
-  const rough = Math.max(range, 1) / 4;
-  const power = 10 ** Math.floor(Math.log10(rough));
-  return [1, 2, 2.5, 5, 10].find((n) => n * power >= rough) * power;
-}
 
 function profitChartModel(range = store.chartRange) {
   if (range === 'fortnight') {
@@ -323,141 +313,10 @@ function profitChartModel(range = store.chartRange) {
     hasData: points.length > 0, xMin: firstAt, xMax: Math.max(lastAt, firstAt + 60000) };
 }
 
-function chartCard() {
-  const model = profitChartModel();
-  const periodButtons = `<div class="chart-tabs" role="group" aria-label="Profit graph period">
-    <button class="btn" type="button" data-chart-range="today" aria-pressed="${model.range === 'today'}">Today</button>
-    <button class="btn" type="button" data-chart-range="fortnight" aria-pressed="${model.range === 'fortnight'}">Last 2 weeks</button>
-  </div>`;
-  CW = chartWidth();
-  const { points } = model;
-  const values = points.map((p) => p.profit);
-  const range = Math.max(0, ...values) - Math.min(0, ...values);
-  const step = model.hasData && range > 0 ? niceStep(range) : 25;
-  const yMin = Math.floor(Math.min(0, ...values) / step) * step;
-  const yMax = Math.max(yMin + step, Math.ceil(Math.max(0, ...values) / step) * step, range === 0 ? 100 : 0);
-  const x = (value) => CL + (value - model.xMin) / (model.xMax - model.xMin) * (CW - CL - CR);
-  const y = (value) => CT + (yMax - value) / (yMax - yMin) * (CH - CT - CB);
-  let grid = '';
-  for (let value = yMin; value <= yMax + step / 100; value += step) {
-    grid += `<line class="${Math.abs(value) < step / 100 ? 'zero' : 'grid'}" x1="${CL}" x2="${CW - CR}" y1="${y(value)}" y2="${y(value)}"/>
-      <text class="axis" x="${CL - 7}" y="${y(value) + 4}" text-anchor="end">${money(value).replace('.00', '')}</text>`;
-  }
-  let labels = '';
-  const ticks = CW < 280 ? 3 : 4;
-  for (let i = 0; i < ticks; i++) {
-    const value = model.xMin + i / (ticks - 1) * (model.xMax - model.xMin);
-    const label = model.range === 'today' ? timeLabel(value) : shortDate(points[Math.round(value)].date);
-    labels += `<text class="axis" x="${x(value)}" y="${CH - 8}" text-anchor="${i === 0 ? 'start' : i === ticks - 1 ? 'end' : 'middle'}">${label}</text>`;
-  }
-  const coordinates = points.map((p) => `${x(p.xValue)},${y(p.profit)}`).join(' ');
-  const trace = model.hasData ? `<defs><linearGradient id="profit-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--accent)" stop-opacity=".18"/><stop offset="100%" stop-color="var(--accent)" stop-opacity=".02"/></linearGradient></defs>
-    <polygon class="profit-area" points="${x(points[0].xValue)},${y(0)} ${coordinates} ${x(points[points.length - 1].xValue)},${y(0)}"/>
-    <polyline class="profit-line" points="${coordinates}"/>
-    ${points.map((p, i) => p.worked ? `<circle class="dot${p.estimated ? ' estimated-dot' : ''}" data-point="${i}" cx="${x(p.xValue)}" cy="${y(p.profit)}" r="4"/>` : '').join('')}`
-    : `<text class="axis" x="${(CL + CW - CR) / 2}" y="${CH / 2}" text-anchor="middle">${model.range === 'today' ? 'Start a shift' : 'No shifts yet'}</text>`;
-  const active = store.active;
-  const overnight = active && toLocalInput(active.start).slice(0, 10) !== toLocalInput(new Date()).slice(0, 10);
-  return `<section class="card chart profit-chart" id="chart">
-    ${periodButtons}
-    <div class="chart-heading"><h2>Profit before tax</h2><span class="chart-estimate">${!model.hasData ? 'No activity yet' : model.estimated ? 'Estimated live' : 'Saved totals'}</span></div>
-    ${model.range === 'fortnight' ? `<div class="chart-headline"><div class="chart-total ${model.total < 0 ? 'neg' : ''}">${money(model.total)} <small>period total</small></div><div><b>${model.count} days</b><small>worked / 14 days</small></div></div>` : ''}
-    <p class="muted small chart-status">All platforms${!model.hasData ? (model.range === 'fortnight' ? ' · No shifts in the last 2 weeks' : '') : ' · after ' + (model.estimated ? 'estimated expenses' : 'fuel, maintenance and insurance')}</p>
-    <svg viewBox="0 0 ${CW} ${CH}" role="img" aria-label="${model.range === 'today' ? 'Cumulative profit by time' : 'Daily profit for the last 2 weeks'}. ${money(model.total)} ${model.estimated ? 'estimated ' : ''}profit before tax. Tap or drag to explore points.">
-      ${grid}${labels}${trace}
-      <line class="cross" id="cross" x1="0" x2="0" y1="${CT}" y2="${CH - CB}" visibility="hidden"/>
-      <circle class="chart-marker" id="chart-marker" cx="0" cy="0" r="7" visibility="hidden"/>
-    </svg>
-    <p class="muted small chart-x-title">${model.range === 'today' ? 'Time' : 'Date'}</p>
-    ${model.hasData ? `<div class="chart-tools">
-      <button type="button" class="btn chart-step" id="chart-previous" aria-label="Previous profit point"${!model.hasData ? ' disabled' : ''}>‹</button>
-      <div class="chart-readout" id="chart-info" aria-live="polite">Your profit appears here as you record work.</div>
-      <button type="button" class="btn chart-step" id="chart-next" aria-label="Next profit point"${!model.hasData ? ' disabled' : ''}>›</button>
-    </div>
-    <p class="muted small chart-position" id="chart-position">Tap or slide across the graph</p>` : ''}
-    ${model.range === 'fortnight' ? `<div class="row3"><div><b>${model.count}</b><small>days worked</small></div><div><b>${duration(model.hours)}</b><small>shift hours</small></div><div><b>${money(model.count ? model.total / model.count : 0)}</b><small>avg profit / day</small></div></div>` : ''}
-    ${model.hasData ? `<details class="chart-method"><summary>How this is estimated</summary><p class="muted small">${model.range === 'today'
-      ? 'Live estimates use completed offer fees and miles, plus insurance for all elapsed shift time. Unrecorded travel is not included. Saved shift totals reconcile to final earnings and mileage; between-job costs are estimated.'
-      : 'Daily totals are grouped by shift start date. Any shift still running is estimated.'} Costs use your configured fuel, maintenance and insurance allowances, before tax; depreciation is not included.</p></details>` : ''}
-    ${model.incomplete ? '<p class="warn-note small">Missing offer fees or mileage: live profit is incomplete.</p>' : ''}${overnight && model.range === 'today' ? '<p class="muted small">Includes the current overnight shift from its start.</p>' : ''}
-  </section>`;
-}
 
-function bindChart() {
-  chartDragging = false;
-  document.querySelectorAll('[data-chart-range]').forEach((button) => {
-    button.onclick = () => {
-      const range = button.dataset.chartRange;
-      store.chartRange = range; chartSelection = null; refreshChart(true);
-      $(`[data-chart-range="${range}"]`).focus({ preventScroll: true });
-    };
-  });
-  const model = profitChartModel();
-  const svg = $('#chart svg');
-  if (!svg || !model.hasData) return;
-  const points = model.points;
-  const x = (p) => CL + (p.xValue - model.xMin) / (model.xMax - model.xMin) * (CW - CL - CR);
-  const values = points.map((p) => p.profit);
-  const range = Math.max(0, ...values) - Math.min(0, ...values);
-  const step = model.hasData && range > 0 ? niceStep(range) : 25;
-  const yMin = Math.floor(Math.min(0, ...values) / step) * step;
-  const yMax = Math.max(yMin + step, Math.ceil(Math.max(0, ...values) / step) * step, range === 0 ? 100 : 0);
-  const y = (p) => CT + (yMax - p.profit) / (yMax - yMin) * (CH - CT - CB);
-  let at = Math.max(0, points.findIndex((p) => chartSelection && p.key === chartSelection.key && model.range === chartSelection.range));
-  if (!chartSelection || chartSelection.range !== model.range || !points.some((p) => p.key === chartSelection.key)) at = Math.max(0, points.length - 1);
-  const select = (index) => {
-    if (!model.hasData) return;
-    at = Math.max(0, Math.min(points.length - 1, index));
-    const p = points[at];
-    chartSelection = { range: model.range, key: p.key };
-    const cx = x(p);
-    $('#cross').setAttribute('x1', cx); $('#cross').setAttribute('x2', cx); $('#cross').setAttribute('visibility', 'visible');
-    const marker = $('#chart-marker');
-    marker.setAttribute('cx', cx); marker.setAttribute('cy', y(p)); marker.setAttribute('visibility', 'visible');
-    $('#chart-info').innerHTML = model.range === 'today'
-      ? `<span>${timeLabel(p.at)} · ${esc(p.label)}</span><b>${money(p.profit)} <small>${p.estimated ? 'estimated ' : ''}profit</small></b>`
-      : `<span>${dateLabel(p.date)}${p.worked ? ' · ' + duration(p.hours) : ''}</span><b>${p.worked ? money(p.profit) + ` <small>${p.estimated ? 'estimated ' : ''}profit</small>` : 'No shift'}</b>`;
-    $('#chart-position').textContent = model.range === 'today' ? `${money(p.earnings)} fees/earnings − ${money(p.costs)} ${p.estimated ? 'estimated ' : ''}costs` : `${at + 1} of ${points.length} days · tap or slide to explore`;
-    $('#chart-previous').disabled = at === 0;
-    $('#chart-next').disabled = at === points.length - 1;
-  };
-  const pick = (event) => {
-    const box = svg.getBoundingClientRect();
-    const target = (event.clientX - box.left) / box.width * CW;
-    let nearest = 0;
-    points.forEach((point, index) => { if (Math.abs(x(point) - target) <= Math.abs(x(points[nearest]) - target)) nearest = index; });
-    select(nearest);
-  };
-  svg.addEventListener('pointerdown', (event) => { chartDragging = true; svg.setPointerCapture?.(event.pointerId); if (model.hasData) pick(event); });
-  svg.addEventListener('pointermove', (event) => { if (model.hasData && (chartDragging || event.pointerType === 'mouse')) pick(event); });
-  svg.addEventListener('pointerup', () => { chartDragging = false; });
-  svg.addEventListener('pointercancel', () => { chartDragging = false; });
-  $('#chart-previous').onclick = () => select(at - 1);
-  $('#chart-next').onclick = () => select(at + 1);
-  if (model.hasData) select(at);
-}
 
-// Re-draws the Net earnings card in place (keeping its details open and focus), so the live figure stays current.
-function refreshNet() {
-  if (!$('#net-today')) return;
-  $('#net-today').outerHTML = netEarningsCard();
-}
 
-function refreshChart(force = false) {
-  if (!$('#chart') || (!force && chartDragging)) return;
-  refreshNet();
-  const focused = document.activeElement?.closest('#chart') ? document.activeElement : null;
-  const focusSelector = focused?.id ? `#${focused.id}` : focused?.dataset.chartRange
-    ? `[data-chart-range="${focused.dataset.chartRange}"]` : focused?.matches('summary') ? '.chart-method summary' : null;
-  const explanationOpen = !!$('.chart-method')?.open;
-  $('#chart').outerHTML = chartCard();
-  if ($('.chart-method')) $('.chart-method').open = explanationOpen;
-  bindChart();
-  if (focusSelector) $(focusSelector)?.focus({ preventScroll: true });
-}
 
-window.addEventListener('resize', () => { if ($('#chart')) refreshChart(true); });
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { if ($('#chart')) refreshChart(); else refreshNet(); } });
 
 
 // ---------- Home ----------
@@ -528,7 +387,6 @@ function renderHome(view) {
     timer = setInterval(() => {
       const c = $('#clock');
       if (c) c.textContent = clockText();
-      refreshNet();
     }, 15000);
     $('#end').onclick = () => go('#end');
     $('#break').onclick = () => (onBreak ? endBreak() : startBreak());
@@ -682,7 +540,6 @@ function renderShiftForm(view, mode, id) {
   if (mode === 'end') {
     const active = store.active;
     if (!active) return go('#home');
-    if (hasUnfinishedOrder()) return renderUnfinishedOrder(view);
     // A draft is kept while typing, so switching to Deliveroo to check a figure loses nothing.
     const { timesEdited, endEdited, ...draft } = active.draft || {};
     const nowIso = new Date().toISOString();
@@ -801,7 +658,6 @@ function renderShiftForm(view, mode, id) {
     const fail = (msg) => { const el = $('#err'); el.textContent = msg; el.hidden = false; };
     if (mode === 'end') {
       if (!store.active || store.active.id !== shift.id) return fail('This shift is no longer active. Return to Shift to check it.');
-      if (hasUnfinishedOrder()) return fail('Your current order is unfinished. Open Order to complete or cancel it before ending this shift.');
       // An untouched Finished field means now, rather than the minute when the
       // form first opened. Explicit minute-level edits must still include every
       // completed delivery linked to this shift.
@@ -1480,7 +1336,7 @@ async function importBackup(file) {
 // Older versions could leave a Simple or Detailed job half-way through, or "All" selected as the provider. Neither exists any more.
 try {
   if (store.order && (store.order.step !== 'offer' || store.order.acceptedAt)) store.order = { ...EMPTY_ORDER };
-  if (store.platform !== 'just-eat') store.platform = 'just-eat';
+  if (load(KEYS.platform, 'just-eat') !== 'just-eat') save(KEYS.platform, 'just-eat');
 } catch { /* storage unavailable: nothing to tidy */ }
 
 render();

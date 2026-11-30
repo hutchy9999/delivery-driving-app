@@ -45,28 +45,7 @@ async function verifyTargetRecovery(){
  await page.goto(base+'#settings');await page.locator('#native-resume').waitFor();await page.click('#native-resume');
  await page.waitForFunction(()=>nativeCalls.some(c=>c[0]==='start'));assert.doesNotMatch(await page.textContent('#native-settings'),/Allow precise location/,'granted: no warning');
  await page.goto(base+'#home');
- await page.evaluate(()=>{const p={id:'test-pickup',name:'Test Shop',postcode:'M5 3AA',loc:{lat:53.48,lng:-2.25},waits:[]};store.places=[p];store.order={...EMPTY_ORDER,fee:'9',miles:'3',offerDetails:{pickup:'Test Shop, M5 3AA',dropoffs:[]}};});
- await page.goto(base+'#order');await page.click('#take');await page.waitForFunction(()=>nativeCalls.some(c=>c[0]==='job'&&c[1].job.lat===53.48));
- const job=await page.evaluate(()=>store.order);assert.equal(job.workflowMode,'simple');
- await page.evaluate(async()=>{const arrival=Date.now(),departed=arrival+6*60000;nativeEvents=[{id:'event-one',kind:'collection-stop',jobId:store.order.id,shiftId:store.active.id,arrived:arrival,departed,minutes:6,lat:53.4801,lng:-2.2501,accuracy:15,samples:36,eligible:true}];await NativeTracking.sync();});
- let data=await page.evaluate(()=>({order:store.order,place:store.places[0]}));assert.equal(data.order.collectionStop.minutes,6);assert.equal(data.order.collectionStop.eligible,true);assert.equal(data.order.arrivedAt,null);assert.equal(data.order.collectedAt,null);assert.equal(data.order.pickupLocation.source,'place');assert.equal(data.place.waits.length,1);
- await page.evaluate(async()=>{nativeEvents=[{id:'event-one',kind:'collection-stop',jobId:store.order.id,arrived:Date.now(),departed:Date.now()+360000,minutes:6,lat:53.48,lng:-2.25,accuracy:15,samples:36,eligible:true}];await NativeTracking.sync();});assert.equal(await page.evaluate(()=>store.places[0].waits.length),1,'event deduplicated');
- await page.evaluate(()=>{save('sp.captureDeliveryLocation',false);});await page.click('#delivered');await page.locator('#take').waitFor();
- assert.equal(await page.evaluate(()=>store.deliveries[0].collectionStop.minutes),6);assert.equal(await page.evaluate(()=>deliveryWaitMinutes({...store.deliveries[0],manualWaitMins:12})),12,'manual correction wins');
- // Unknown restaurant, no saved location, no Google route: the pickup postcode's centre becomes an approximate native target.
- assert.equal(postcodeRequests.length,0,'a saved place needs no postcode lookup');
- await page.evaluate(()=>{store.order={...EMPTY_ORDER,fee:'8',miles:'2',offerDetails:{pickup:'Unknown Cafe, M5 3AB',dropoffs:[]}};});
- await page.goto(base+'#home');await page.goto(base+'#order');await page.click('#take');
- await page.waitForFunction(()=>nativeCalls.some(c=>c[0]==='job'&&c[1].job.lat===53.51&&c[1].job.lng===-2.31));
- assert.equal(await page.evaluate(()=>nativeCalls.filter(c=>c[0]==='job'&&c[1].job.lat===53.51).at(-1)[1].job.precise),false,'postcode centre is an approximate target');
- assert.deepEqual(postcodeRequests.map(u=>decodeURIComponent(u.split('/postcodes/')[1])),['M5 3AB'],'only the pickup postcode is sent');
- await page.click('#cancel-delivery');await page.locator('#take').waitFor();
- // Lookup failure leaves tracking running with no target (nothing breaks).
- await context.route('https://api.postcodes.io/**',route=>route.abort());
- await page.evaluate(()=>{store.order={...EMPTY_ORDER,fee:'8',miles:'2',offerDetails:{pickup:'Other Cafe, M6 4CD',dropoffs:[]}};});
- await page.goto(base+'#home');await page.goto(base+'#order');await page.click('#take');await page.locator('#delivered').waitFor();
- assert.equal(await page.evaluate(()=>nativeCalls.some(c=>c[0]==='job'&&c[1].job.id===store.order.id&&Number.isFinite(c[1].job.lat))),false,'no target when the lookup fails');
- await page.click('#cancel-delivery');await page.locator('#take').waitFor();
+ const activeId=await page.evaluate(()=>store.active.id);
  await page.evaluate(async()=>{nativeState.paused=true;nativeState.running=false;});let starts=await page.evaluate(()=>nativeCalls.filter(c=>c[0]==='start').length);await page.evaluate(()=>NativeTracking.sync());assert.equal(await page.evaluate(()=>nativeCalls.filter(c=>c[0]==='start').length),starts,'notification pause respected');
  await page.goto(base+'#settings');await page.locator('#native-resume').waitFor();await page.click('#native-resume');await page.waitForFunction(()=>nativeState.running===true);
  await page.evaluate(()=>{fileSaved=false;});await page.click('#backup');assert.equal(await page.evaluate(()=>store.lastBackup),null,'cancelled native picker does not claim backup saved');
@@ -76,7 +55,7 @@ async function verifyTargetRecovery(){
  const backup=await page.evaluate(()=>JSON.parse(nativeCalls.filter(c=>c[0]==='file'&&c[1].includeTracking).at(-1)[1].text));
  await page.setInputFiles('#file',{name:'synthetic-backup.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(backup))});await page.waitForFunction(()=>document.querySelector('#toast').textContent==='Backup restored');
  assert.deepEqual(await page.evaluate(()=>nativeCalls.filter(c=>c[0]==='restore').at(-1)[1].data),{});
- await page.evaluate(()=>{nativeState={shiftId:'old-shift',paused:true};});await page.evaluate(()=>NativeTracking.sync());assert.equal(await page.evaluate(()=>nativeState.shiftId),job.shiftId,'new shift can start after an older paused shift');
+ await page.evaluate(()=>{nativeState={shiftId:'old-shift',paused:true};});await page.evaluate(()=>NativeTracking.sync());assert.equal(await page.evaluate(()=>nativeState.shiftId),activeId,'new shift can start after an older paused shift');
  await page.goto(base+'#home');await page.click('#end');await page.fill('[name=earnings]','9');await page.fill('[name=endOdo]','105');await page.click('#f button[type=submit]');await page.waitForFunction(()=>store.active===null);await page.waitForFunction(()=>!nativeState.shiftId);
  // A native call that never answers is reported instead of leaving the card frozen.
  {const hang=await browser.newContext({viewport:{width:390,height:844},isMobile:true,serviceWorkers:'block'});await hang.route('**/*',r=>new URL(r.request().url()).hostname==='localhost'?r.continue():r.abort());
@@ -84,5 +63,5 @@ async function verifyTargetRecovery(){
   await hang.addInitScript(()=>{window.Capacitor={isNativePlatform:()=>true,Plugins:{ShiftTracker:{state:()=>new Promise(()=>{}),events:async()=>({events:[]})}}};});
   const q=await hang.newPage();await q.clock.install();await q.goto(base+'#settings');await q.clock.fastForward(9000);await q.getByText('not responding',{exact:false}).waitFor();await hang.close();}
  // No targets or additional UI added to normal web app.
- assert.deepEqual(errors,[]);console.log('Native adapter passed: always-on GPS with a permission check, shift start/end, pickup target, stop reconciliation/deduplication, Simple timestamps, manual override, notification pause/resume, backup save/cancel and legacy migration.');
+ assert.deepEqual(errors,[]);console.log('Native adapter passed: always-on GPS with a permission check, shift start/end, notification pause/resume, backup save/cancel with tracking, shared log without raw GPS, restore, and a hung native call reported.');
  }finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
