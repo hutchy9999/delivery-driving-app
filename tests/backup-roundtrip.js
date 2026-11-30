@@ -13,7 +13,7 @@ const base='http://localhost:8765/';
   const offers=Array.from({length:6},(_,i)=>({id:'o'+i,at:iso(now-(8-i)*D),shiftId:'s'+(i%3),fee:5+i/10,miles:2,pickup:'Place, M11 1DA',dropoffs:['16 Road, M18 8QB'],base:20,shown:23,source:'screenshot'}));
   const places=[{id:'p1',name:'Place 1',area:'Openshaw',note:'Back door',parkType:'street',parkLimit:'',ease:'easy',spot:{lat:53.4771,lng:-2.2781},loc:{lat:53.477,lng:-2.278},waits:[1,2,3].map(i=>({orderId:'d'+i,platformId:'just-eat',at:iso(now-i*D),mins:3+i,source:'gps-trace'}))}];
   localStorage['sp.settings']=JSON.stringify(S);localStorage['sp.shifts']=JSON.stringify(shifts);localStorage['sp.deliveries']=JSON.stringify(deliveries);localStorage['sp.offers']=JSON.stringify(offers);localStorage['sp.places']=JSON.stringify(places);
-  localStorage['sp.workflowMode']='"auto"';localStorage['sp.captureDeliveryLocation']='false';
+  localStorage['sp.workflowMode']='"auto"';
   return {settings:S,shifts,deliveries,offers,places};});
  await page.goto(base+'#settings');await page.reload();
  const download=page.waitForEvent('download');await page.click('#backup');const file=await(await download).path();
@@ -24,11 +24,11 @@ const base='http://localhost:8765/';
  // Wipe everything, then restore from the file.
  await page.evaluate(()=>localStorage.clear());await page.reload();await page.goto(base+'#settings');
  await page.setInputFiles('#file',file);await page.waitForFunction(()=>JSON.parse(localStorage.getItem('sp.shifts')||'[]').length===3,null,{timeout:5000});
- const restored=await page.evaluate(()=>({settings:JSON.parse(localStorage['sp.settings']),shifts:JSON.parse(localStorage['sp.shifts']),deliveries:JSON.parse(localStorage['sp.deliveries']),offers:JSON.parse(localStorage['sp.offers']),places:JSON.parse(localStorage['sp.places']),workflow:JSON.parse(localStorage['sp.workflowMode']),capture:localStorage['sp.captureDeliveryLocation']}));
+ const restored=await page.evaluate(()=>({settings:JSON.parse(localStorage['sp.settings']),shifts:JSON.parse(localStorage['sp.shifts']),deliveries:JSON.parse(localStorage['sp.deliveries']),offers:JSON.parse(localStorage['sp.offers']),places:JSON.parse(localStorage['sp.places']),workflow:JSON.parse(localStorage['sp.workflowMode'])}));
  const strip=l=>l.map(o=>JSON.parse(JSON.stringify(o)));
  for(const key of ['shifts','deliveries','offers'])assert.deepEqual(restored[key],strip(seeded[key]),key+' came back unchanged');
  assert.deepEqual(restored.places[0].waits,seeded.places[0].waits,'place waits came back');assert.equal(restored.places[0].spot.lat,53.4771);assert.equal(restored.places[0].note,'Back door');
- assert.equal(restored.settings.fuelPrice,1.45);assert.equal(restored.settings.townMph,14);assert.equal(restored.workflow,'auto');assert.equal(restored.capture,'false');
+ assert.equal(restored.settings.fuelPrice,1.45);assert.equal(restored.settings.townMph,14);assert.equal(restored.workflow,'auto');
  assert.ok(restored.shifts[0].breaks.length===1&&restored.shifts[0].breakAdjustMins===-2,'breaks and corrections survive');
  // A bad file changes nothing.
  const bad='/tmp/not-a-backup.json';fs.writeFileSync(bad,'{"hello":1}');await page.setInputFiles('#file',bad);await page.waitForTimeout(400);

@@ -157,7 +157,7 @@ const hoursSince = (iso) => (Date.now() - new Date(iso)) / 3600000;
 
 // One foreground-only, bounded capture. This is a completion point, not a route.
 let deliveryCapture = null;
-const captureEnabled = () => load('sp.captureDeliveryLocation', true) === true;
+const captureEnabled = () => true; // always on: a location is saved when you tap Delivered (no switch)
 // 'auto': no Confirm / Finish job taps; jobs are built at the end of the shift from the Just Eat summary and the GPS trace.
 // It is the default in the Android app; the browser version keeps Simple as its default.
 const defaultWorkflow = () => window.Capacitor?.isNativePlatform?.() ? 'auto' : 'simple';
@@ -2288,11 +2288,6 @@ function renderSettings(view) {
         <div class="row-list inner">${['townMph', 'stopMins', 'handoverMins'].map(settingRow).join('')}</div>
       </div>
       <div class="settings-sub">
-        <h2>Delivery location</h2>
-        <button class="btn" id="capture-setting" aria-pressed="${captureEnabled()}">${captureEnabled() ? 'On' : 'Off'} · Save location after Delivered</button>
-        <p class="muted small">Saves a location when you tap Delivered (up to 5 seconds). Kept on this phone and in backups.</p>
-      </div>
-      <div class="settings-sub">
         <h2>Delivery provider</h2>
         <nav id="platform-selector" class="platform-selector" aria-label="Delivery provider"></nav>
         <p class="muted small">For new orders and history. Shift profit always includes every provider.</p>
@@ -2301,13 +2296,6 @@ function renderSettings(view) {
           <p id="platform-error" class="error" role="alert" hidden></p>
           <button class="btn" type="submit">Add platform</button>
         </form>
-      </div>
-      <div class="settings-sub">
-        <h2>Restaurant search</h2>
-        <label class="field"><span>Work area <small>(town, city or postcode area)</small></span>
-          <input id="area" type="text" autocomplete="off" value="${esc(store.area.name)}" placeholder="e.g. Manchester"></label>
-        <p class="muted small" id="area-status">Searches show restaurants within about 12 miles of ${esc(store.area.name)}.</p>
-        <p class="muted small">Only your search text or postcode is sent (to Photon, Postcodes.io and Overpass).</p>
       </div>
     </details>
 
@@ -2324,11 +2312,6 @@ function renderSettings(view) {
     <p class="muted small center" id="build-info">${esc(buildLabel())}</p>`;
 
   renderPlatformSelector();
-  $('#capture-setting').onclick = () => {
-    save('sp.captureDeliveryLocation', !captureEnabled());
-    if (!captureEnabled() && deliveryCapture?.status === 'finding') finishDeliveryCapture('skipped');
-    render();
-  };
   document.querySelectorAll('[data-workflow]').forEach(button => {
     button.onclick = () => {
       save('sp.workflowMode',button.dataset.workflow);
@@ -2380,23 +2363,6 @@ function renderSettings(view) {
     };
   });
   updateDerived();
-
-  const area = $('#area');
-  area.addEventListener('change', async () => {
-    const q = area.value.trim();
-    if (!q) { area.value = store.area.name; return; }
-    $('#area-status').textContent = 'Looking up…';
-    try {
-      const found = await findArea(q);
-      if (!found) { $('#area-status').textContent = `Couldn't find "${q}". Try a town or postcode area.`; return; }
-      store.area = found;
-      area.value = found.name;
-      $('#area-status').textContent = `Searches show restaurants within about 12 miles of ${found.name}.`;
-      toast('Work area saved');
-    } catch {
-      $('#area-status').textContent = "Couldn't look that up. Check your signal and try again.";
-    }
-  });
 
   $('#csv').onclick = exportCsv;
   $('#backup').onclick = exportBackup;

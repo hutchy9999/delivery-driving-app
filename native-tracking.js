@@ -4,7 +4,7 @@
   const plugin=root.Capacitor?.Plugins?.ShiftTracker;
   if(!plugin){root.NativeTracking=null;return;}
   let busy=false,lastJob='',failedShift='',offerTarget=null,lastState={},notice='';
-  const enabled=()=>load('sp.nativeTrackingEnabled',false)===true;
+  const enabled=()=>true; // Shift GPS is always on in the Android app; there is no switch to turn it off.
   const activeOrder=()=>store.order?.acceptedAt&&store.order.id?store.order:null;
   const targetPoint=point=>point&&Number.isFinite(point.lat)&&Number.isFinite(point.lng)&&Math.abs(point.lat)<=90&&Math.abs(point.lng)<=180;
   function offer(id,place,googleTarget){
@@ -47,6 +47,15 @@
       return {ok:true};
     }catch(error){return {ok:false,message:'Could not ask Android for permission. Use “Android app permissions & battery” below.'};}
   }
+  // First shift (or permission taken away): say what the GPS is for once, then ask Android.
+  async function ensurePermission(){
+    if(!load('sp.gpsExplained',false)&&root.confirmDialog){
+      const go=await root.confirmDialog('Shift GPS records where you wait and deliver. It records during a shift so the app can learn your pickup waits and match your jobs. Android will ask for precise location (choose “While using the app”), then notifications. The data stays on this phone.',{ok:'Continue',cancel:'Not now'});
+      if(!go)return {ok:false,message:'Shift GPS is waiting for permission. Use “Check GPS permission” in Settings when you are ready.'};
+      save('sp.gpsExplained',true);
+    }
+    return askPermissions();
+  }
   // A native call that never answers must not freeze the whole GPS card: give up after a few seconds and say so.
   const withTimeout=(promise,ms=8000)=>{let timer;return Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('The GPS service is not responding. Close and reopen the app.')),ms);})]).finally(()=>clearTimeout(timer));};
   async function sync(){
@@ -58,7 +67,13 @@
       if(!enabled()||!active?.id){if(state.shiftId||state.running){await plugin.stop();lastState={};}lastJob='';failedShift='';}
       else if((!state.paused||state.shiftId!==active.id)&&(!state.running||state.shiftId!==active.id)&&failedShift!==active.id){
         failedShift=active.id;
-        await plugin.start({shiftId:active.id});failedShift='';lastJob='';
+        try{await plugin.start({shiftId:active.id});}
+        catch(startError){
+          const asked=await ensurePermission();
+          if(!asked.ok){notice=asked.message;root.Diagnostics?.record('native_start_refused',{native:true});return;}
+          await plugin.start({shiftId:active.id});
+        }
+        failedShift='';lastJob='';notice='';
       }
       const order=activeOrder();
       if(enabled()&&active?.id&&order?.shiftId===active.id){
@@ -87,28 +102,22 @@
       // Repaint only on state changes; never replace a pressed button.
       const fingerprint=JSON.stringify([enabled(),lastState.running,lastState.paused,lastState.samples,lastState.gaps,notice]);
       if(host.dataset.state===fingerprint||(!force&&host.querySelector('button:active')))return;host.dataset.state=fingerprint;
-      host.innerHTML=`<h2>Shift GPS</h2><button class="btn primary" id="native-enable">${enabled()?'Turn shift GPS off':'Enable shift GPS'}</button>${enabled()?'<button class="btn" id="native-resume">Resume / check GPS permission</button>':''}<p class="small" role="status">${esc(notice||lastState.reason||(lastState.running?'GPS recording this shift':enabled()?'Ready · recording starts with your shift':'Off'))}</p><p class="muted small">Records your route during a shift, even with the screen locked. Stops at End shift. Stays on this phone.</p><p class="muted small">${num(lastState.miles||0)} mi · ${lastState.samples||0} fixes · ${lastState.gaps||0} gaps</p><button class="btn" id="native-app-settings">Android app permissions & battery</button>`;
-      host.querySelector('#native-enable').onclick=async()=>{
-        const turningOn=!enabled();
-        // Say what it is for before Android's own permission prompts appear.
-        if(turningOn&&root.confirmDialog&&!await root.confirmDialog('Turn on Shift GPS? It records where you wait and deliver during a shift, so the app can learn your pickup waits and match your jobs. Android will ask for precise location (choose “While using the app”), then notifications. The data stays on this phone.',{ok:'Continue',cancel:'Not now'}))return;
-        save('sp.nativeTrackingEnabled',turningOn);failedShift='';
-        // Show something at once, then ask Android for permission now (not only when the first shift starts).
-        notice=turningOn?'Checking location permission…':'';host.dataset.state='';decorate(true);
-        try{if(turningOn){const result=await askPermissions();notice=result.ok?'':result.message;root.Diagnostics?.record('native_enable',{native:true,accepted:result.ok});}else await plugin.stop();}
-        catch(error){notice=error?.message||'Could not change shift GPS. Try again.';}
+      host.innerHTML=`<h2>Shift GPS</h2><p class="small" role="status">${esc(notice||lastState.reason||(lastState.running?'GPS is recording this shift':'On · recording starts with your shift'))}</p><p class="muted small">Always on during a shift, even with the screen locked. Stops at End shift. Stays on this phone.</p><p class="muted small">${num(lastState.miles||0)} mi · ${lastState.samples||0} fixes · ${lastState.gaps||0} gaps</p><button class="btn" id="native-resume">Check GPS permission</button><button class="btn" id="native-app-settings">Android app permissions & battery</button>`;
+      const resume=host.querySelector('#native-resume');if(resume)resume.onclick=async()=>{
+        failedShift='';notice='Checking location permission…';host.dataset.state='';decorate(true);
+        const asked=await askPermissions();notice=asked.ok?'':asked.message;
+        if(asked.ok&&store.active?.id)try{await plugin.start({shiftId:store.active.id});}catch(error){notice=error.message;}
         host.dataset.state='';decorate(true);sync();
       };
-      const resume=host.querySelector('#native-resume');if(resume)resume.onclick=async()=>{notice='';failedShift='';if(store.active?.id)try{await plugin.start({shiftId:store.active.id});}catch(error){notice=error.message;}host.dataset.state='';sync();};
       host.querySelector('#native-app-settings').onclick=()=>plugin.openAppSettings();
     }
     if(!location.hash||location.hash==='#home'){
       let status=document.getElementById('native-shift-status');if(!status){status=document.createElement('p');status.id='native-shift-status';status.className='muted small';document.querySelector('.active-shift,.shift-start')?.append(status);}
-      status.textContent=notice||(enabled()?(lastState.running?`GPS recording · ${num(lastState.miles||0)} mi estimated${lastState.gaps?' · gaps recorded':''}`:lastState.paused?'GPS paused · resume in Settings':'Shift GPS ready'):'Android shift GPS is off · enable in Settings');
+      status.textContent=notice||(lastState.running?`GPS recording · ${num(lastState.miles||0)} mi estimated${lastState.gaps?' · gaps recorded':''}`:lastState.paused?'GPS paused · resume in Settings':'Shift GPS ready');
     }
   }
   async function restore(data){
-    save('sp.nativeTrackingEnabled',false);await plugin.restoreTracking({data:data.nativeTracking||{}});lastJob='';offerTarget=null;failedShift='';notice='Backup imported. Shift GPS is off until you enable it.';
+    await plugin.restoreTracking({data:data.nativeTracking||{}});lastJob='';offerTarget=null;failedShift='';notice='';
   }
   const exportFile=async(filename,text,type,includeTracking=false,includeDiagnostics=false)=>{try{return (await plugin.exportFile({filename,text,type,includeTracking,includeDiagnostics})).saved===true;}catch(error){root.Diagnostics?.record('file_save_error',{error:error.name||'Error'});toast(error.message||'Could not save the file');return false;}};
   function endShift(){lastJob='';offerTarget=null;failedShift='';return plugin.stop().catch(()=>{notice='Could not stop GPS. Use Pause GPS in the Android notification.';});}

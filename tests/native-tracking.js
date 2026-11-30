@@ -25,7 +25,7 @@ async function verifyTargetRecovery(){
    if(localStorage.getItem('sp.workflowMode')===null)localStorage.setItem('sp.workflowMode',JSON.stringify('simple'));localStorage.setItem('sp.autoModeSwitched','1'); // this test covers the live Confirm / Finish flow
    window.nativeCalls=[];window.nativeState={};window.nativeEvents=[];window.fileSaved=true;
    window.Capacitor={isNativePlatform:()=>true,Plugins:{ShiftTracker:{
-     state:async()=>({...nativeState}),start:async args=>{nativeCalls.push(['start',args]);nativeState={...nativeState,shiftId:args.shiftId,running:true,paused:false};},
+     state:async()=>({...nativeState}),start:async args=>{if(window.locationPermission==='denied')throw new Error('Location permission is required');nativeCalls.push(['start',args]);nativeState={...nativeState,shiftId:args.shiftId,running:true,paused:false};},
      stop:async()=>{nativeCalls.push(['stop']);nativeState={};},setJob:async args=>{nativeCalls.push(['job',args]);},
      events:async()=>({events:nativeEvents}),acknowledge:async({ids})=>{nativeCalls.push(['ack',ids]);nativeEvents=nativeEvents.filter(e=>!ids.includes(e.id));},
      requestPermissions:async args=>{nativeCalls.push(['permissions',args.permissions]);return {location:window.locationPermission||'granted',notifications:'granted'};},
@@ -33,17 +33,18 @@ async function verifyTargetRecovery(){
    }}};
  });
  const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
- await page.goto(base+'#settings');await page.locator('#native-enable').waitFor();
- assert.match(await page.textContent('#native-enable'),/Enable/);assert.equal(await page.evaluate(()=>nativeCalls.some(c=>c[0]==='start')),false);
- await page.click('#native-enable');
- assert.match(await page.textContent('#native-enable'),/Turn shift GPS off/,'the button changes straight away');await page.locator('#native-resume').waitFor();assert.deepEqual(await page.evaluate(()=>nativeCalls.filter(c=>c[0]==='permissions')[0]?.[1]),['location'],'Android permission is asked for at Enable, not only at shift start');
- assert.doesNotMatch(await page.textContent('#native-settings'),/Allow precise location/,'granted: no warning');
- // Turning it off and on again with permission refused explains what to do.
- await page.click('#native-enable');await page.locator('#native-enable').filter({hasText:'Enable shift GPS'}).waitFor();await page.evaluate(()=>{window.locationPermission='denied';});
- await page.click('#native-enable');await page.getByText('Allow precise location',{exact:false}).waitFor();await page.evaluate(()=>{window.locationPermission='granted';});
- await page.click('#native-enable');await page.locator('#native-enable').filter({hasText:'Enable shift GPS'}).waitFor();await page.click('#native-enable');await page.locator('#native-resume').waitFor();
+ // Shift GPS is always on: no switch in Settings, only a status and a permission check.
+ await page.goto(base+'#settings');await page.locator('#native-resume').waitFor();assert.equal(await page.locator('#native-enable').count(),0,'no switch to turn shift GPS off');assert.match(await page.textContent('#native-settings'),/Always on during a shift/);
+ assert.equal(await page.evaluate(()=>nativeCalls.some(c=>c[0]==='start')),false,'nothing starts without a shift');
+ // The first shift explains what the GPS is for, asks Android, and tells you if permission was refused.
+ await page.evaluate(()=>{window.locationPermission='denied';});
  await page.goto(base+'#home');await page.fill('#odo','100');await page.click('#start');
- await page.waitForFunction(()=>nativeCalls.some(c=>c[0]==='start'));
+ await page.getByText('Allow precise location',{exact:false}).first().waitFor();assert.deepEqual(await page.evaluate(()=>nativeCalls.filter(c=>c[0]==='permissions')[0]?.[1]),['location'],'Android permission is asked for at the first shift');
+ assert.equal(await page.evaluate(()=>nativeCalls.some(c=>c[0]==='start')),false,'refused: GPS does not start, the shift carries on');
+ await page.evaluate(()=>{window.locationPermission='granted';});
+ await page.goto(base+'#settings');await page.locator('#native-resume').waitFor();await page.click('#native-resume');
+ await page.waitForFunction(()=>nativeCalls.some(c=>c[0]==='start'));assert.doesNotMatch(await page.textContent('#native-settings'),/Allow precise location/,'granted: no warning');
+ await page.goto(base+'#home');
  await page.evaluate(()=>{const p={id:'test-pickup',name:'Test Shop',postcode:'M5 3AA',loc:{lat:53.48,lng:-2.25},waits:[]};store.places=[p];store.order={...EMPTY_ORDER,fee:'9',miles:'3',offerDetails:{pickup:'Test Shop, M5 3AA',dropoffs:[]}};});
  await page.goto(base+'#order');await page.click('#take');await page.waitForFunction(()=>nativeCalls.some(c=>c[0]==='job'&&c[1].job.lat===53.48));
  const job=await page.evaluate(()=>store.order);assert.equal(job.workflowMode,'simple');
@@ -74,8 +75,8 @@ async function verifyTargetRecovery(){
  // Legacy web backup restores with native tracking deliberately disabled.
  const backup=await page.evaluate(()=>JSON.parse(nativeCalls.filter(c=>c[0]==='file'&&c[1].includeTracking).at(-1)[1].text));
  await page.setInputFiles('#file',{name:'synthetic-backup.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(backup))});await page.waitForFunction(()=>document.querySelector('#toast').textContent==='Backup restored');
- assert.equal(await page.evaluate(()=>load('sp.nativeTrackingEnabled',true)),false);assert.deepEqual(await page.evaluate(()=>nativeCalls.filter(c=>c[0]==='restore').at(-1)[1].data),{});
- await page.evaluate(()=>{save('sp.nativeTrackingEnabled',true);nativeState={shiftId:'old-shift',paused:true};});await page.evaluate(()=>NativeTracking.sync());assert.equal(await page.evaluate(()=>nativeState.shiftId),job.shiftId,'new shift can start after an older paused shift');
+ assert.deepEqual(await page.evaluate(()=>nativeCalls.filter(c=>c[0]==='restore').at(-1)[1].data),{});
+ await page.evaluate(()=>{nativeState={shiftId:'old-shift',paused:true};});await page.evaluate(()=>NativeTracking.sync());assert.equal(await page.evaluate(()=>nativeState.shiftId),job.shiftId,'new shift can start after an older paused shift');
  await page.goto(base+'#home');await page.click('#end');await page.fill('[name=earnings]','9');await page.fill('[name=endOdo]','105');await page.click('#f button[type=submit]');await page.waitForFunction(()=>store.active===null);await page.waitForFunction(()=>!nativeState.shiftId);
  // A native call that never answers is reported instead of leaving the card frozen.
  {const hang=await browser.newContext({viewport:{width:390,height:844},isMobile:true,serviceWorkers:'block'});await hang.route('**/*',r=>new URL(r.request().url()).hostname==='localhost'?r.continue():r.abort());
@@ -83,5 +84,5 @@ async function verifyTargetRecovery(){
   await hang.addInitScript(()=>{window.Capacitor={isNativePlatform:()=>true,Plugins:{ShiftTracker:{state:()=>new Promise(()=>{}),events:async()=>({events:[]})}}};});
   const q=await hang.newPage();await q.clock.install();await q.goto(base+'#settings');await q.clock.fastForward(9000);await q.getByText('not responding',{exact:false}).waitFor();await hang.close();}
  // No targets or additional UI added to normal web app.
- assert.deepEqual(errors,[]);console.log('Native adapter passed: opt-in, shift start/end, pickup target, stop reconciliation/deduplication, Simple timestamps, manual override, notification pause/resume, backup save/cancel and legacy migration.');
+ assert.deepEqual(errors,[]);console.log('Native adapter passed: always-on GPS with a permission check, shift start/end, pickup target, stop reconciliation/deduplication, Simple timestamps, manual override, notification pause/resume, backup save/cancel and legacy migration.');
  }finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

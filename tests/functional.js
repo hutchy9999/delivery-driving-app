@@ -326,13 +326,10 @@ const ok = (cond, msg) => { if (cond) pass++; else { fail++; console.log('FAIL:'
   ok(sugg.includes("isn't working") && sugg.includes('Your places') && await p.isVisible('.sugg [data-new]'), 'search failure falls back to saved places: ' + sugg.replace(/\s+/g, ' '));
   searchDown = false;
   await p.fill('.picker-input', ''); await tap('#clear');
-  // Work area
+  // Work area: there is no Settings box for it any more (the restaurant search is not used); the search still follows a stored area.
   await openSettings();
-  await p.evaluate(() => document.querySelectorAll('details.more-details').forEach(d => { d.open = true; }));
-  await p.fill('#area', 'Leeds'); await p.locator('#area').blur(); await p.waitForTimeout(300);
-  ok((await ls('sp.area')).name === 'Leeds, West Yorkshire' && await p.inputValue('#area') === 'Leeds, West Yorkshire', 'work area looked up and saved');
-  await p.fill('#area', 'Nowhereville'); await p.locator('#area').blur(); await p.waitForTimeout(300);
-  ok((await p.textContent('#area-status')).includes("Couldn't find") && (await ls('sp.area')).name.startsWith('Leeds'), 'unknown area keeps the old one');
+  ok(!(await p.$('#area')) && !/Restaurant search/.test(await p.textContent('main')), 'no restaurant-search box in Settings');
+  await p.evaluate(() => { store.area = { name: 'Leeds, West Yorkshire', lat: 53.7997, lon: -1.5492 }; });
   await tap('[data-tab=order]'); await p.fill('.picker-input', 'wing'); await p.waitForTimeout(600);
   ok(searches[searches.length - 1].searchParams.get('lat') === '53.7997' && (await p.textContent('.sugg')).includes('No matches near Leeds'), 'search follows the new work area (Manchester venues filtered out)');
   await p.fill('.picker-input', '');

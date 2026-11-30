@@ -64,7 +64,7 @@ Shift clocks, profit and expenses always cover the full shift across all platfor
     - **Deliver:** once the handover is finished and you're back in your car, safely parked, tap **Delivered**. This saves the fee, restaurant, offer mileage and timestamps, then opens the next offer. The timer survives switching apps or reopening the app. It includes driving, parking, walking and handover, without automatic location tracking.
 4. **Places tab:** your restaurants, with average wait, parking and notes. Sort by most visited or slowest wait. Tap one to edit it.
 5. **History tab:** completed deliveries with expandable timings, followed by shifts grouped by week. Deliveries recorded during a shift also appear in its breakdown. Offer fees don't add to shift earnings automatically: enter the final total from your platforms, including tips, when ending your shift.
-6. **Work area (⚙️ → Restaurant search):** the town or city your search results come from. Starts as Manchester. Searching sends only what you type and this area to Photon (OpenStreetMap search), never your location.
+6. **Work area:** no longer a setting (the restaurant search is not used); it stays Manchester.
 7. **Backups:** in Settings, use **Download backup file** now and then. Backups include completed deliveries, the current order, platform definitions and the selected view as well as shifts, places and settings. Older backups can still be restored. Clearing Chrome's data deletes your records.
 
 ## How it calculates
