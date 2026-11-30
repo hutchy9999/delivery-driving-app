@@ -182,7 +182,7 @@ const ok = (cond, msg) => { if (cond) pass++; else { fail++; console.log('FAIL:'
   await tap('[data-tab=order]');
   await chooseProvider(p, 'just-eat');
   ok(await hash() === '#order', 'order tab opens');
-  ok(await p.evaluate(() => document.activeElement.name) === 'fee', 'fee box focused');
+  ok(!(await p.locator('#of [name=fee]').isVisible()) && !(await p.locator('#of [name=miles]').isVisible()), 'no fee or miles typing boxes');
   ok((await p.textContent('#order-result')).includes('Upload an offer screenshot'), 'order prompt when empty');
   await offerField(p, 'fee', '4');
   ok((await p.textContent('#order-result')).includes('Upload an offer screenshot'), 'needs miles too');
@@ -204,7 +204,6 @@ const ok = (cond, msg) => { if (cond) pass++; else { fail++; console.log('FAIL:'
   ok(await p.inputValue('[name=fee]') === '5' && await p.inputValue('[name=miles]') === '7', 'order numbers kept when switching tabs');
   await tap('#clear');
   ok(await p.inputValue('[name=fee]') === '' && await p.inputValue('[name=miles]') === '' && (await p.textContent('#order-result')).includes('Upload an offer screenshot'), 'clear empties the calculator');
-  ok(await p.evaluate(() => document.activeElement.name) === 'fee', 'clear refocuses fee');
   ok(!(await p.textContent('main')).toLowerCase().includes('cheat'), 'no cheat sheet');
   await tap('#gear');
   await p.evaluate(() => document.querySelectorAll('details.more-details').forEach(d=>{d.open=true;}));

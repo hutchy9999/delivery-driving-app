@@ -1,7 +1,11 @@
-// The offer screen no longer shows fee/miles boxes (the screenshot fills them in); typing them is only offered when a
-// screenshot can't be read. Tests that need to set a value directly reveal that fallback first, like a failed read would.
+// The offer screen has no typing boxes any more (the screenshot fills the fee and miles in). Tests that need a value set it on the
+// hidden fields the screen keeps as its state, then fire the same input event a screenshot read would cause.
 async function offerField(page, name, value) {
-  await page.evaluate(() => { const m = document.querySelector('#manual-entry'); if (m) { m.hidden = false; m.open = true; } });
-  await page.fill(`#of [name=${name}]`, value);
+  await page.evaluate(({ name, value }) => {
+    const input = document.querySelector(`#of [name=${name}]`);
+    input.value = value;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  }, { name, value });
 }
 module.exports = { offerField };

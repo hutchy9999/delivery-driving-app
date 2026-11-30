@@ -1445,14 +1445,9 @@ function renderOffer(view) {
         <div class="upload-bar" id="upload-bar" role="progressbar" aria-label="Reading the screenshot" aria-valuemin="0" aria-valuemax="100" hidden><span id="upload-bar-fill"></span></div>
         <p class="upload-status small" id="screenshot-status" role="status">Read on this phone. The image is never uploaded or saved.</p>
         <button class="btn link" id="cancel-screenshot" type="button" hidden>Cancel</button>
-        <details class="manual-entry" id="manual-entry"${simple ? ' hidden' : ' open'}><summary>Type the fee and miles</summary>
-          <div class="pair">
-            <label class="field"><span>Fee (£)</span>
-              <input name="fee" type="number" inputmode="decimal" step="0.01" min="0" placeholder="e.g. 4.50" value="${esc(o.fee)}"></label>
-            <label class="field"><span>Miles</span>
-              <input name="miles" type="number" inputmode="decimal" step="0.1" min="0" placeholder="e.g. 2.5" value="${esc(o.miles)}"></label>
-          </div>
-        </details>
+        <div id="offer-values" hidden>
+          <input name="fee" type="hidden" value="${esc(o.fee)}"><input name="miles" type="hidden" value="${esc(o.miles)}">
+        </div>
       </section>
       <div id="order-result" class="offer-preview" aria-live="polite"></div>
       <p class="offer-warning small" id="offer-warning" role="status" hidden></p>
@@ -1477,7 +1472,6 @@ function renderOffer(view) {
   // Upload card: idle -> working (reader ready -> reading N% -> rate) -> done / error. Typing the fee and miles is only offered when reading fails.
   const upload = $('#upload-card'), uploadSteps = $('#upload-steps'), uploadBar = $('#upload-bar'), uploadFill = $('#upload-bar-fill'), uploadBtn = $('#upload-btn');
   let uploadStage = 'load';
-  const showManual = () => { const m = $('#manual-entry'); m.hidden = false; m.open = true; };
   const markSteps = (active, failed) => ['load', 'read', 'rate'].forEach((name, index, all) => {
     const li = uploadSteps.querySelector(`[data-step="${name}"]`), at = all.indexOf(active);
     li.className = failed && index === at ? 'failed' : index < at ? 'done' : index === at ? 'active' : '';
@@ -1501,20 +1495,22 @@ function renderOffer(view) {
     const file = screenshot.files[0];
     if (!file) return;
     clearTimeout(addressTimer);traffic?.begin();etaState=null;const readStarted=performance.now();
-    if (!window.OfferOCR?.read) { screenshot.value=''; setUpload('error'); showManual(); importStatus.textContent='The screenshot reader is unavailable. Refresh the app, or type the fee and miles.'; return; }
+    if (!window.OfferOCR?.read) { screenshot.value=''; setUpload('error'); importStatus.textContent='The screenshot reader isn’t available. Restart the app.'; return; }
     const controller = new AbortController();let done = false;
     const before = {fee:f.fee.value,miles:f.miles.value};
     const stop = (message, state = 'error') => {
       if (done) return;done = true;controller.abort();clearTimeout(deadline);screenshot.value='';cancelScreenshot.hidden=true;
-      if (message && f.isConnected) { importStatus.textContent=message; setUpload(state); if (state === 'error') showManual(); }
+      if (message && f.isConnected) { importStatus.textContent=message; setUpload(state); }
       if(message)traffic?.cancel('Screenshot reading stopped. Using the mileage estimate.');
     };
-    const deadline = setTimeout(()=>{window.Diagnostics?.record?.('ocr_timeout',{stage:OfferOCR.stage?.()||'unknown'});stop('Reading reached the 30-second limit. Try again, or type the fee and miles.');},30000);
+    const deadline = setTimeout(()=>{window.Diagnostics?.record?.('ocr_timeout',{stage:OfferOCR.stage?.()||'unknown'});stop('Reading took too long. Try the screenshot again.');},30000);
     offerScreenshotCancel=()=>stop();
     cancelScreenshot.hidden=false;cancelScreenshot.onclick=()=>stop('Reading stopped. Choose a screenshot to try again.','idle');
-    setUpload('working',{stage:'load'});importStatus.textContent='Starting the reader…';{const m=$('#manual-entry');m.hidden=true;m.open=false;}$('#offer-warning').hidden=true;
+    setUpload('working',{stage:'load'});importStatus.textContent='Starting the reader…';$('#offer-warning').hidden=true;
     OfferOCR.read(file,{signal:controller.signal,onProgress:(message,info)=>{if(!done&&f.isConnected){importStatus.textContent=message;setUpload('working',info);}}}).then(result=>{
       if(done || !f.isConnected || store.order.acceptedAt || store.order.step !== 'offer') return;
+      // Without both the fee and the miles there is no honest rate: say so and let them try another screenshot (no typing fallback).
+      if(result.fee===null||result.miles===null)throw new Error('Offer not read');
       const warnings=[...result.warnings];
       for(const key of ['fee','miles']) {
         if(result[key] !== null && f[key].value === before[key]) f[key].value=String(result[key]);
@@ -1542,9 +1538,8 @@ function renderOffer(view) {
       const important=warnings.filter(w=>/payment|distance|arrival|Text quality/i.test(w));
       $('#offer-warning').textContent=important.join(' ');$('#offer-warning').hidden=!important.length;
       setUpload('done');
-      if(result.fee===null||result.miles===null)showManual(); // couldn't find one of them (e.g. hidden by a notification): offer typing it
     }).catch(error=>{
-      if(!done&&f.isConnected){importStatus.textContent='Could not read this screenshot. '+(error.message?.includes('Choose a')?error.message:'Try another screenshot, or type the fee and miles.');setUpload('error');showManual();traffic?.cancel('Screenshot could not be read. Using the mileage estimate.');}
+      if(!done&&f.isConnected){importStatus.textContent=error.message?.includes('Choose a')?error.message:'Couldn’t read this offer. Try another screenshot.';setUpload('error');traffic?.cancel('Screenshot could not be read. Using the mileage estimate.');}
     }).finally(()=>stop());
   };
   const update = () => {
@@ -1621,7 +1616,7 @@ function renderOffer(view) {
   f.onsubmit = (e) => e.preventDefault();
   if ($('#take')) $('#take').onclick = () => {
     if (simple && (f.fee.value === '' || f.miles.value === '' || !Number.isFinite(+f.fee.value) || !Number.isFinite(+f.miles.value) || +f.fee.value < 0 || +f.miles.value < 0)) {
-      $('#offer-error').textContent = 'Upload your offer screenshot first. If it can’t be read, type the fee and miles.'; $('#offer-error').hidden = false; showManual(); return;
+      $('#offer-error').textContent = 'Upload your offer screenshot first.'; $('#offer-error').hidden = false; return;
     }
     const platform = store.platforms.find((p) => p.id === store.platform);
     if (!store.order.acceptedAt && !platform) return;
