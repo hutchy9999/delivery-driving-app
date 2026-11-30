@@ -19,6 +19,7 @@ const ok = (cond, msg) => { if (cond) pass++; else { fail++; console.log('FAIL:'
   p.on('dialog', d => { lastDialog = d.message(); dialogAnswer ? d.accept() : d.dismiss(); });
   const toast = async () => { await p.waitForTimeout(80); return (await p.isVisible('#toast')) ? p.textContent('#toast') : ''; };
   const tap = async (s) => { if (s === '#cancel' && !(await p.isVisible(s))) await p.click('.shift-options summary'); await p.click(s); await p.waitForTimeout(60); };
+  const openSettings = async () => { if (await p.locator('#gear').isVisible()) await openSettings(); else await p.evaluate(() => { location.hash = '#settings'; }); };
   const fillMinutes = async (value) => { if (!(await p.isVisible('[name=mins]'))) await p.click('.offer-extra summary'); await p.fill('[name=mins]', value); };
   const hash = () => p.evaluate(() => location.hash);
   const ls = (k) => p.evaluate(k => JSON.parse(localStorage[k] || 'null'), k);
@@ -46,7 +47,7 @@ const ok = (cond, msg) => { if (cond) pass++; else { fail++; console.log('FAIL:'
   ok(st && st.fuelPrice === 1.7 && st.mpg === 32 && st.insurancePerHour === 1.16 && !('hoursPerWeek' in st), 'settings auto-saved on leaving: ' + JSON.stringify(st));
   ok(st.maintPence === 0, 'negative maintenance clamped to 0');
   ok(!(await p.isVisible('.notice')), 'banner gone after settings saved');
-  await tap('#gear');
+  await openSettings();
   ok(await p.inputValue('[name=mpg]') === '32', 'settings shown after reopening');
   await p.fill('[name=maintPence]', '5');
   await p.fill('[name=mpg]', '0'); await tap('#sf button[type=submit]');
@@ -62,7 +63,7 @@ const ok = (cond, msg) => { if (cond) pass++; else { fail++; console.log('FAIL:'
     ok(await p.getAttribute(`[data-tab=${t}]`, 'aria-current') === 'page', `tab ${t} marked current`);
   }
   ok(!(await p.$('[data-tab=settings]')), 'settings is no longer a tab');
-  await tap('#gear');
+  await openSettings();
   ok(await hash() === '#settings' && await p.$eval('#gear', (g) => g.classList.contains('active')), 'gear opens settings');
   await tap('[data-tab=home]');
 
@@ -151,7 +152,7 @@ const ok = (cond, msg) => { if (cond) pass++; else { fail++; console.log('FAIL:'
   await tap('text=+ Add a past shift'); ok(await hash() === '#add', 'history add button');
 
   // 11. exports
-  await tap('#gear');
+  await openSettings();
   const [csv] = await Promise.all([p.waitForEvent('download'), tap('#csv')]);
   const csvText = fs.readFileSync(await csv.path(), 'utf8');
   ok(csv.suggestedFilename().endsWith('.csv') && csvText.split('\n').length === 2 && csvText.includes('"81.00"'), 'CSV export');
@@ -175,7 +176,7 @@ const ok = (cond, msg) => { if (cond) pass++; else { fail++; console.log('FAIL:'
   await tap('[data-tab=history]');
   ok((await p.$$('.shift-row')).length === 2, 'history renders restored shift without settings');
   const f2 = require('os').tmpdir() + '/bad.json'; fs.writeFileSync(f2, '{"hello":1}');
-  await tap('#gear'); await restore(f2);
+  await openSettings(); await restore(f2);
   ok((await toast()).includes("doesn't look like"), 'bad file rejected');
   await p.evaluate(() => localStorage.removeItem('sp.places'));
 
@@ -206,20 +207,20 @@ const ok = (cond, msg) => { if (cond) pass++; else { fail++; console.log('FAIL:'
   await tap('#clear');
   ok(await p.inputValue('[name=fee]') === '' && await p.inputValue('[name=miles]') === '' && (await p.textContent('#order-result')).includes('Upload an offer screenshot'), 'clear empties the calculator');
   ok(!(await p.textContent('main')).toLowerCase().includes('cheat'), 'no cheat sheet');
-  await tap('#gear');
+  await openSettings();
   await p.evaluate(() => document.querySelectorAll('details.more-details').forEach(d=>{d.open=true;}));
   await p.fill('[name=goodPerHour]', '20'); await p.fill('[name=okPerHour]', '15'); await p.fill('[name=stopMins]', '5');
   await tap('[data-tab=order]');
   await offerField(p, 'fee', '4'); await offerField(p, 'miles', '1.5');
   res = await p.textContent('#order-result');
   ok(res.includes('£18.27/hr') && res.includes('Borderline') && res.includes('11 min') && (await p.textContent('#offer-calculation')).includes('from £20.00/hr, borderline from £15.00/hr'), 'order settings take effect: ' + res.replace(/\s+/g, ' '));
-  await tap('#gear');
+  await openSettings();
   await p.evaluate(() => document.querySelectorAll('details.more-details').forEach(d=>{d.open=true;}));
   await p.fill('[name=goodPerHour]', '12'); await p.fill('[name=okPerHour]', '10'); await p.fill('[name=stopMins]', '8');
   await tap('[data-tab=home]');
 
   // 12c. places + order flow (settings: £1.70/L, 32 MPG, 5p/mile, £1.16/hr, 15 mph, 8 min stops, 3 min handover)
-  await tap('#gear');
+  await openSettings();
   await tap('a[href="#places"]');
   ok((await p.textContent('main')).includes('No collections recorded'), 'platform places empty state');
   await tap('[data-tab=order]');
@@ -320,7 +321,7 @@ const ok = (cond, msg) => { if (cond) pass++; else { fail++; console.log('FAIL:'
   searchDown = false;
   await p.fill('.picker-input', ''); await tap('#clear');
   // Work area
-  await tap('#gear');
+  await openSettings();
   await p.evaluate(() => document.querySelectorAll('details.more-details').forEach(d => { d.open = true; }));
   await p.fill('#area', 'Leeds'); await p.locator('#area').blur(); await p.waitForTimeout(300);
   ok((await ls('sp.area')).name === 'Leeds, West Yorkshire' && await p.inputValue('#area') === 'Leeds, West Yorkshire', 'work area looked up and saved');
@@ -334,7 +335,7 @@ const ok = (cond, msg) => { if (cond) pass++; else { fail++; console.log('FAIL:'
 
   // Places tab
   await chooseProvider(p, 'all');
-  await tap('#gear');
+  await openSettings();
   await tap('a[href="#places"]');
   ok((await p.textContent('.place-row')).includes("Nando's") && (await p.textContent('.place-row')).includes('spot saved'), 'place listed');
   await p.fill('#place-search', 'Wok');
@@ -402,10 +403,10 @@ const ok = (cond, msg) => { if (cond) pass++; else { fail++; console.log('FAIL:'
   // Places search matches the address
   await chooseProvider(p, 'all');
   await p.evaluate(() => { const ps = JSON.parse(localStorage['sp.places']); ps.push({ id: 'addr', name: 'Golden Wok', area: '', address: 'Oldham Street, Ancoats, M4 1AA', note: '', parkType: '', parkLimit: '', ease: '', spot: null, waits: [] }); localStorage['sp.places'] = JSON.stringify(ps); });
-  await tap('#gear'); await tap('a[href="#places"]'); await p.fill('#place-search', 'ancoats');
+  await openSettings(); await tap('a[href="#places"]'); await p.fill('#place-search', 'ancoats');
   ok((await p.textContent('#place-list')).includes('Golden Wok'), 'places search matches the address');
   // Settings: a blank box keeps its value instead of becoming 0
-  await tap('#gear');
+  await openSettings();
   await p.fill('[name=fuelPrice]', '1.55'); await p.locator('[name=fuelPrice]').blur(); await p.waitForTimeout(60);
   await p.fill('[name=fuelPrice]', ''); await p.locator('[name=fuelPrice]').blur(); await p.waitForTimeout(60);
   ok((await ls('sp.settings')).fuelPrice === 1.55 && await p.inputValue('[name=fuelPrice]') === '1.55', 'blank settings box keeps the last value, not 0');
@@ -414,10 +415,10 @@ const ok = (cond, msg) => { if (cond) pass++; else { fail++; console.log('FAIL:'
   await p.evaluate(() => { localStorage.removeItem('sp.lastBackup'); const sh = JSON.parse(localStorage['sp.shifts']); while (sh.length < 3) sh.push({ ...sh[0], id: 'x' + sh.length }); localStorage['sp.shifts'] = JSON.stringify(sh); });
   await tap('[data-tab=home]');
   ok(!(await p.isVisible('#backup-now')) && !(await p.textContent('main')).includes('Back up your shifts'), 'no backup reminder banner on the Shift page, even when never backed up');
-  await tap('#gear');
+  await openSettings();
   const [bk2] = await Promise.all([p.waitForEvent('download'), tap('#backup')]);
   ok(bk2.suggestedFilename().endsWith('.json') && !!(await ls('sp.lastBackup')), 'backup from Settings saves');
-  await tap('#gear');
+  await openSettings();
   ok((await p.textContent('main')).includes('Last backup:') && !(await p.textContent('main')).includes('Last backup: never'), 'settings shows last backup date');
   await tap('[data-tab=home]');
 

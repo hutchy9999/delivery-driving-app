@@ -1467,7 +1467,7 @@ function renderOffer(view) {
   const simple = o.acceptedAt ? o.workflowMode === 'simple' : workflowMode() !== 'detailed';
   view.innerHTML = `
     ${simple ? '' : stepPills('offer')}
-    <form id="of" class="card offer-entry" novalidate>
+    <form id="of" class="card offer-entry${auto ? ' auto-offer' : ''}" novalidate>
       <section class="screenshot-import upload-card" id="upload-card" data-state="idle" aria-labelledby="screenshot-heading">
         <div class="upload-head">
           <svg class="upload-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5h3l1.5-2.5h7L17 8.5h3V19H4z"/><circle cx="12" cy="13.5" r="3.5"/></svg>
@@ -1476,6 +1476,7 @@ function renderOffer(view) {
         </div>
         <input id="offer-screenshot" class="sr-file" type="file" accept="image/png,image/jpeg,image/webp,image/bmp">
         <label class="btn primary upload-btn" for="offer-screenshot" id="upload-btn">Upload screenshot</label>
+        <div class="reading-panel">
         <ol class="upload-steps" id="upload-steps" aria-hidden="true" hidden>
           <li data-step="load"><span class="step-dot"></span><span>Reader ready</span></li>
           <li data-step="read"><span class="step-dot"></span><span>Reading the offer <b id="read-percent"></b></span></li>
@@ -1484,6 +1485,7 @@ function renderOffer(view) {
         <div class="upload-bar" id="upload-bar" role="progressbar" aria-label="Reading the screenshot" aria-valuemin="0" aria-valuemax="100" hidden><span id="upload-bar-fill"></span></div>
         <p class="upload-status small" id="screenshot-status" role="status">Read on this phone. The image is never uploaded or saved.</p>
         <button class="btn link" id="cancel-screenshot" type="button" hidden>Cancel</button>
+        </div>
         <div id="offer-values" hidden>
           <input name="fee" type="hidden" value="${esc(o.fee)}"><input name="miles" type="hidden" value="${esc(o.miles)}">
         </div>
@@ -1503,7 +1505,7 @@ function renderOffer(view) {
     </form>`;
 
   const f = $('#of');
-  let etaState=null,traffic=null,trafficState={status:'idle',result:null},trafficDisposed=false,addressTimer=null,expiryTimer=null;
+  let offerGrade=null,etaState=null,traffic=null,trafficState={status:'idle',result:null},trafficDisposed=false,addressTimer=null,expiryTimer=null;
   const matchedPickup=()=>simple?TrafficModel.matchPlace(store.order.offerDetails?.pickup,store.places):getPlace(store.order.placeId);
   const trafficStops=()=>TrafficModel.stops(store.settings,matchedPickup(),store.deliveries,store.order.offerDetails?.dropoffs?.length||1);
   const requestTraffic=()=>{clearTimeout(addressTimer);traffic?.begin();traffic?.addresses(store.order.offerDetails,trafficStops());};
@@ -1527,13 +1529,15 @@ function renderOffer(view) {
       else { uploadBar.removeAttribute('aria-valuenow'); uploadFill.style.width = ''; $('#read-percent').textContent = ''; }
     } else if (state === 'done') { markSteps('rate'); uploadSteps.querySelector('[data-step="rate"]').className = 'done'; $('#read-percent').textContent = ''; }
     else if (state === 'error') { markSteps(uploadStage, true); $('#read-percent').textContent = ''; }
-    uploadBtn.textContent = state === 'idle' ? 'Upload screenshot' : state === 'working' ? 'Upload a different screenshot' : state === 'done' ? 'New screenshot' : 'Upload another screenshot';
+    uploadBtn.textContent = state === 'idle' ? 'Upload screenshot' : state === 'working' ? 'Upload a different screenshot' : state === 'done' ? 'Upload next offer' : 'Upload another screenshot';
   };
   screenshot.onchange = () => {
     if (offerScreenshotCancel) offerScreenshotCancel();
     const file = screenshot.files[0];
     if (!file) return;
     clearTimeout(addressTimer);traffic?.begin();etaState=null;const readStarted=performance.now();
+    // A new screenshot starts from nothing: the previous offer's rate must never sit next to a new (or failed) read.
+    f.fee.value='';f.miles.value='';setOrder({fee:'',miles:'',offerDetails:null});update();
     if (!window.OfferOCR?.read) { screenshot.value=''; setUpload('error'); importStatus.textContent='The screenshot reader isn’t available. Restart the app.'; return; }
     const controller = new AbortController();let done = false;
     const before = {fee:f.fee.value,miles:f.miles.value};
@@ -1577,6 +1581,8 @@ function renderOffer(view) {
       const important=warnings.filter(w=>/payment|distance|arrival|Text quality/i.test(w));
       $('#offer-warning').textContent=important.join(' ');$('#offer-warning').hidden=!important.length;
       setUpload('done');
+      // A short buzz tells you the verdict without looking: one tick = worth it, two = borderline, a long one = not worth it.
+      try{navigator.vibrate?.(offerGrade==='good'?[40]:offerGrade==='ok'?[30,70,30]:[160]);}catch{}
     }).catch(error=>{
       if(!done&&f.isConnected){importStatus.textContent=error.message?.includes('Choose a')?error.message:'Couldn’t read this offer. Try another screenshot.';setUpload('error');traffic?.cancel('Screenshot could not be read. Using the mileage estimate.');}
     }).finally(()=>stop());
@@ -1608,6 +1614,7 @@ function renderOffer(view) {
       if ($('#offer-calculation')) $('#offer-calculation').textContent = 'Leave Minutes blank to estimate time from mileage, your configured speed and restaurant wait.';
       return;
     }
+    offerGrade = r.grade;
     const [icon, word] = { good: ['✓', 'Worth taking'], ok: ['!', 'Borderline'], poor: ['✕', 'Not worth it'] }[r.grade];
     const stops = wait !== null
       ? `${Math.round(wait)} min avg wait at ${esc(place.name)} + ${num(s.handoverMins)} min parking & handover`
@@ -1622,9 +1629,11 @@ function renderOffer(view) {
     if (!waitLines.length && (pickupLines.length || placeId)) waitLines.push(pickupLines.length > 1 ? 'No wait history for these pickups yet' : 'No wait history for this pickup yet');
     $('#order-result').innerHTML = `
       <div class="offer-verdict ${r.grade}">
-        <p class="offer-meta">${money(fee)} offer · <b id="offer-total-time">${Math.round(r.mins)} min</b> <span>${usingEta ? `total time (${etaState.source==='stops'?'Just Eat stop times':'Just Eat ETAs'}${etaState.learned ? `, ${etaState.learned.offset >= 0 ? '+' : '−'}${num(Math.abs(etaState.learned.offset))} min learned` : ''})` : usingTraffic ? 'total job time (est.)' : basicTotal ? 'total time (basic)' : r.estimated ? 'estimated' : 'from offer'}</span></p>
-        <div class="offer-rate">${money(r.hourly)}<small>${usingTraffic||basicTotal||usingEta?'/hr effective profit':'/hr profit'} · after ${money(r.costs)} costs</small></div>
+        <div class="hero-panel">
         <div class="verdict"><span class="verdict-icon" aria-hidden="true">${icon}</span>${word}</div>
+        <div class="offer-rate">${money(r.hourly)}<small>${usingTraffic||basicTotal||usingEta?'/hr effective profit':'/hr profit'} · after ${money(r.costs)} costs</small></div>
+        <p class="offer-meta">${money(fee)} offer · <b id="offer-total-time">${Math.round(r.mins)} min</b> <span>${usingEta ? `total time (${etaState.source==='stops'?'Just Eat stop times':'Just Eat ETAs'}${etaState.learned ? `, ${etaState.learned.offset >= 0 ? '+' : '−'}${num(Math.abs(etaState.learned.offset))} min learned` : ''})` : usingTraffic ? 'total job time (est.)' : basicTotal ? 'total time (basic)' : r.estimated ? 'estimated' : 'from offer'}</span></p>
+        </div>
         ${waitLines.length ? `<p class="offer-wait small" id="offer-wait">${waitLines.join('<br>')}</p>` : ''}
         <p class="zone-note small" id="zone-note" hidden></p>
       </div>`;
