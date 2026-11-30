@@ -19,7 +19,7 @@ const ok = (cond, msg) => { if (cond) pass++; else { fail++; console.log('FAIL:'
   p.on('dialog', d => { lastDialog = d.message(); dialogAnswer ? d.accept() : d.dismiss(); });
   const toast = async () => { await p.waitForTimeout(80); return (await p.isVisible('#toast')) ? p.textContent('#toast') : ''; };
   const tap = async (s) => { if (s === '#cancel' && !(await p.isVisible(s))) await p.click('.shift-options summary'); await p.click(s); await p.waitForTimeout(60); };
-  const openSettings = async () => { if (await p.locator('#gear').isVisible()) await openSettings(); else await p.evaluate(() => { location.hash = '#settings'; }); };
+  const openSettings = async () => { if (await p.locator('#gear').isVisible()) await tap('#gear'); else await p.evaluate(() => { if (location.hash === '#settings') render(); else location.hash = '#settings'; }); };
   const fillMinutes = async (value) => { if (!(await p.isVisible('[name=mins]'))) await p.click('.offer-extra summary'); await p.fill('[name=mins]', value); };
   const hash = () => p.evaluate(() => location.hash);
   const ls = (k) => p.evaluate(k => JSON.parse(localStorage[k] || 'null'), k);

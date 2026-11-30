@@ -169,7 +169,7 @@ const URL = 'http://localhost:8765/';
     assert.ok(backup.platforms.some((p) => p.id === custom.id));
     await page.evaluate(() => { localStorage.removeItem('sp.platforms'); localStorage['sp.platform'] = JSON.stringify('all'); });
     await page.setInputFiles('#file', { name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup)) });
-    await page.waitForSelector(`[data-platform="${custom.id}"]`);
+    await page.waitForFunction(() => document.querySelector('#toast')?.textContent === 'Backup restored'); await page.waitForSelector(`[data-platform="${custom.id}"]`, { state: 'attached' });
     assert.equal(await read('sp.platform'), custom.id);
     assert.equal((await read('sp.order')).platformId, custom.id);
     assert.equal((await read('sp.deliveries')).find((d) => d.id === 'legacy').platformId, null);

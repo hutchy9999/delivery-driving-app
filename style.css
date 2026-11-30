@@ -740,3 +740,5 @@ details.card.more-details { padding-top: 0; padding-bottom: 0; }
 
 .gear[hidden], .topbar [hidden] { display: none; }
 #of.auto-offer .upload-btn { width: auto; }
+/* Simple and Detailed workflows keep a fixed-height result area so the Confirm button never jumps. */
+.offer-entry:not(.auto-offer) .offer-preview, .offer-entry:not(.auto-offer) .offer-empty { min-height: 196px; }
