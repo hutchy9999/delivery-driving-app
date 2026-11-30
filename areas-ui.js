@@ -7,7 +7,7 @@ function renderAreas(view) {
   const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
   const line = (label,value) => `<div class="line"><span>${esc(label)}</span><b>${esc(value)}</b></div>`;
   const state = {range:'all',day:0,minutes:0,provider:'all',selected:null};
-  let map = null, layers = null, observer = null, controller = null, disposed = false, located = null;
+  let userMoved = false, map = null, layers = null, observer = null, controller = null, disposed = false, located = null;
   const theme=matchMedia('(prefers-color-scheme: dark)'), themeChanged=()=>draw();
   theme.addEventListener('change',themeChanged);
   disposeAreas = () => { disposed = true; theme.removeEventListener('change',themeChanged); controller?.abort(); observer?.disconnect(); map?.remove(); map = null; };
@@ -15,7 +15,7 @@ function renderAreas(view) {
     <div class="area-map-shell"><div id="earnings-map" aria-label="Pickup area earnings map"></div><div class="area-map-actions" role="group" aria-label="Map controls"><button class="btn" id="area-zoom-in" aria-label="Zoom in">+</button><button class="btn" id="area-zoom-out" aria-label="Zoom out">−</button><button class="btn" id="area-locate">Centre on me</button></div></div>
     <p class="muted small" id="area-map-status" role="status"></p>
     <p class="muted small" id="area-place-status" role="status"></p>
-    <div class="area-legend" aria-label="Earnings colours"><span class="area-good">● ${money(store.settings.goodPerHour)}+/hr</span><span class="area-ok">● ${money(store.settings.okPerHour)}–${money(store.settings.goodPerHour)}/hr</span><span class="area-poor">● Below ${money(store.settings.okPerHour)}/hr</span></div>
+    <div class="area-legend" aria-label="Earnings colours"><span class="area-good">● ${money(store.settings.goodPerHour)}+/hr</span><span class="area-ok">● ${money(store.settings.okPerHour)}–${money(store.settings.goodPerHour)}/hr</span><span class="area-poor">● Below ${money(store.settings.okPerHour)}/hr</span><span class="area-zone-key"><i aria-hidden="true"></i> Your zone</span></div>
     <p class="muted small" id="area-empty" hidden>Circles appear here as you complete jobs. Dashed = early estimate (under ${EarningsAreas.FIRM_JOBS} jobs).</p>
     <div id="area-selection" aria-live="polite"></div>
     <div id="area-list"></div>`;
@@ -55,7 +55,9 @@ function renderAreas(view) {
     fitAreas();
   }
   function fitAreas() {
-    if(map && current?.areas.length)map.fitBounds(L.latLngBounds(current.areas.map(a=>[a.lat,a.lng])).pad(.1),{maxZoom:14,padding:[28,36],animate:false});
+    if(!map)return;
+    if(current?.areas.length)map.fitBounds(L.latLngBounds(current.areas.map(a=>[a.lat,a.lng])).pad(.1),{maxZoom:14,padding:[28,36],animate:false});
+    else if(!userMoved)map.fitBounds(L.latLngBounds(ZoneModel.DEFAULT),{padding:[12,12],animate:false}); // nothing to show yet: frame your zone until you move the map
   }
   function refresh() {
     current=analyse();
@@ -99,9 +101,13 @@ function renderAreas(view) {
     let loaded=0;
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>'})
       .on('tileload',()=>{loaded++;if(!disposed)status('');}).on('tileerror',()=>{if(!disposed&&!loaded)status('Street map unavailable. Your area list is still available below.');}).addTo(map);
+    // Your zone: a thick white outline (with a dark edge so it shows on the light map). Geographic coordinates, so it stays put as you pan and zoom.
+    const zoneLine=(options)=>L.polygon(ZoneModel.DEFAULT,{fill:false,interactive:false,lineJoin:'round',...options}).addTo(map);
+    zoneLine({color:'#0f1115',weight:9,opacity:.45,className:'area-zone-edge'});zoneLine({color:'#ffffff',weight:5,opacity:1,className:'area-zone-line'});
+    map.on('dragstart',()=>{userMoved=true;});
     layers=L.layerGroup().addTo(map);observer=new ResizeObserver(()=>{map?.invalidateSize({pan:false});fitAreas();});observer.observe($area('#earnings-map'));
   } else status('Street map could not load. Your area list is available below.');
-  $area('#area-zoom-in').onclick=()=>map?.zoomIn();$area('#area-zoom-out').onclick=()=>map?.zoomOut();
+  $area('#area-zoom-in').onclick=()=>{userMoved=true;map?.zoomIn();};$area('#area-zoom-out').onclick=()=>{userMoved=true;map?.zoomOut();};
   $area('#area-locate').onclick=()=>{
     if(!navigator.geolocation)return status('Location is unavailable. You can still pan the map.');
     status('Finding your location…');$area('#area-locate').disabled=true;

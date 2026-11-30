@@ -640,3 +640,6 @@ details.card.more-details { padding-top: 0; padding-bottom: 0; }
 .lrn-bar { height: 7px; border-radius: 4px; background: var(--accent-soft); margin-top: 8px; overflow: hidden; }
 .lrn-bar i { display: block; height: 100%; background: var(--accent); border-radius: 4px; }
 .lrn-pl { font-size: 13px; color: var(--accent-on-soft); margin-top: 5px; font-weight: 600; }
+
+.zone-note { margin: 8px 0 0; padding: 8px 12px; border-radius: 12px; font-weight: 600; text-align: center; background: color-mix(in srgb, var(--warn) 16%, var(--card)); color: var(--text); border: 1px solid color-mix(in srgb, var(--warn) 55%, transparent); }
+.area-zone-key i { display: inline-block; width: 18px; height: 5px; margin-right: 6px; vertical-align: middle; border-radius: 3px; background: #fff; box-shadow: 0 0 0 1.5px #5b616c; }

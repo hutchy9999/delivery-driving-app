@@ -1197,6 +1197,13 @@ function postcodeCentre(postcode) {
   }
   return postcodeCentres.get(postcode);
 }
+// How far the job's last drop-off leaves you from your zone (nothing is shown when it ends inside it).
+function showZoneNote() {
+  const drops = store.order?.offerDetails?.dropoffs || [], el = $('#zone-note');
+  const centre = el && ZoneModel.centreOf(drops[drops.length - 1]); // offline: no address or postcode is sent anywhere
+  const result = centre && ZoneModel.note(centre, { mph: store.settings.townMph });
+  if (result) { el.textContent = result.text; el.hidden = false; }
+}
 const pickupCentreFor = (details) => postcodeCentre(TrafficModel.postcode(details?.pickup));
 // Many postcodes in one request (Postcodes.io accepts up to 100), filling the same cache.
 async function postcodeCentresBulk(postcodes) {
@@ -1585,7 +1592,9 @@ function renderOffer(view) {
         <div class="offer-rate">${money(r.hourly)}<small>${usingTraffic||basicTotal||usingEta?'/hr effective profit':'/hr profit'} · after ${money(r.costs)} costs</small></div>
         <div class="verdict"><span class="verdict-icon" aria-hidden="true">${icon}</span>${word}</div>
         ${waitLines.length ? `<p class="offer-wait small" id="offer-wait">${waitLines.join('<br>')}</p>` : ''}
+        <p class="zone-note small" id="zone-note" hidden></p>
       </div>`;
+    showZoneNote();
     if ($('#offer-calculation')) $('#offer-calculation').innerHTML = `${usingEta?'Uses Just Eat’s arrival times for every stop, plus your handover allowance. Offer miles are used for costs. ':usingTraffic?'Uses traffic-aware driving + collection and handover estimates. Route mileage replaces offer miles in this preview; it is not added twice. ':r.estimated ? `Time estimated: ${num(miles)} mi at ${num(s.townMph)} mph + ${stops}. ` : 'Uses the entered offer time. '}Worth taking from ${money(s.goodPerHour)}/hr, borderline from ${money(s.okPerHour)}/hr`;
   };
 

@@ -5,7 +5,7 @@ const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const out=path.join(root,'build','android-web');
 await mkdir(out,{recursive:true});
 // Explicit allowlist: personal backups, keys, test fixtures and docs never ship.
-for(const name of ['index.html','app.js','calc.js','diagnostics.js','style.css','manifest.webmanifest','offer-ocr.js','eta-model.js','summary-model.js','match-model.js','track-model.js','import-model.js','traffic.js','traffic-model.js','traffic-settings.js','areas.js','areas-ui.js','learning-model.js','learning-ui.js','privacy.html','terms.html'])await copyFile(path.join(root,name),path.join(out,name));
+for(const name of ['index.html','app.js','calc.js','diagnostics.js','style.css','manifest.webmanifest','offer-ocr.js','eta-model.js','summary-model.js','match-model.js','track-model.js','import-model.js','traffic.js','traffic-model.js','traffic-settings.js','areas.js','postcode-centres.js','zone-model.js','areas-ui.js','learning-model.js','learning-ui.js','privacy.html','terms.html'])await copyFile(path.join(root,name),path.join(out,name));
 for(const name of ['icons','vendor'])await cp(path.join(root,name),path.join(out,name),{recursive:true});
 let html=await readFile(path.join(out,'index.html'),'utf8');
 // Capacitor fits the Android WebView inside the system bars. The browser build still uses viewport-fit=cover.
