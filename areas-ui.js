@@ -7,10 +7,10 @@ function renderAreas(view) {
   const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
   const line = (label,value) => `<div class="line"><span>${esc(label)}</span><b>${esc(value)}</b></div>`;
   const state = {range:'all',day:0,minutes:0,provider:'all',selected:null};
-  let userMoved = false, map = null, layers = null, observer = null, controller = null, disposed = false, located = null;
+  let hintShown = false, hintTimer = null, userMoved = false, map = null, layers = null, observer = null, controller = null, disposed = false, located = null;
   const theme=matchMedia('(prefers-color-scheme: dark)'), themeChanged=()=>draw();
   theme.addEventListener('change',themeChanged);
-  disposeAreas = () => { disposed = true; theme.removeEventListener('change',themeChanged); controller?.abort(); observer?.disconnect(); map?.remove(); map = null; };
+  disposeAreas = () => { disposed = true; clearTimeout(hintTimer); theme.removeEventListener('change',themeChanged); controller?.abort(); observer?.disconnect(); map?.remove(); map = null; };
   view.innerHTML = `<div class="area-screen"><h2 class="area-title">Pickup areas · profit/hr</h2>
     <div class="area-map-shell"><div id="earnings-map" aria-label="Pickup area earnings map"></div><div class="area-map-actions" role="group" aria-label="Map controls"><button class="btn" id="area-zoom-in" aria-label="Zoom in">+</button><button class="btn" id="area-zoom-out" aria-label="Zoom out">−</button><button class="btn" id="area-locate" aria-label="Centre on me"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8"/><path d="M12 1v3M12 20v3M1 12h3M20 12h3"/></svg></button></div></div>
     <p class="muted small" id="area-map-status" role="status"></p>
@@ -61,7 +61,10 @@ function renderAreas(view) {
   }
   function refresh() {
     current=analyse();
-    $area('#area-empty').hidden=current.areas.length>0;
+    // With no data yet, the hint shows for three seconds when the map opens, then goes away for good.
+    const hint=$area('#area-empty');
+    if(current.areas.length)hint.hidden=true;
+    else if(!hintShown){hintShown=true;hint.hidden=false;hintTimer=setTimeout(()=>{hint.hidden=true;},3000);}
     // A text list of the same areas: the accessible alternative to the circles.
     $area('#area-list').innerHTML=current.areas.length?`<details class="card"><summary>Areas list · ${current.areas.length}</summary><div class="area-list-buttons">${current.areas.map(a=>`<button class="btn" data-select-area="${esc(a.id)}"><span>${esc(a.name)}</span><b>${money(a.hourly)}/hr</b></button>`).join('')}</div></details>`:'';
     view.querySelectorAll('[data-select-area]').forEach(b=>b.onclick=()=>selectArea(b.dataset.selectArea,true));
