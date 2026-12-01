@@ -34,7 +34,7 @@ async function verifyTargetRecovery(){
  });
  const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
  // Shift GPS is always on: no switch in Settings, only a status and a permission check.
- await page.goto(base+'#settings');await page.locator('#native-resume').waitFor();assert.equal(await page.locator('#native-enable').count(),0,'no switch to turn shift GPS off');assert.match(await page.textContent('#native-settings'),/Always on during a shift/);
+ await page.goto(base+'#settings');await page.locator('#native-resume').waitFor();assert.equal(await page.locator('#native-enable').count(),0,'no switch to turn shift GPS off');assert.match(await page.textContent('#native-settings'),/On during shifts/);
  assert.equal(await page.evaluate(()=>nativeCalls.some(c=>c[0]==='start')),false,'nothing starts without a shift');
  // The first shift explains what the GPS is for, asks Android, and tells you if permission was refused.
  await page.evaluate(()=>{window.locationPermission='denied';});

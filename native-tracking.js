@@ -102,7 +102,8 @@
       // Repaint only on state changes; never replace a pressed button.
       const fingerprint=JSON.stringify([enabled(),lastState.running,lastState.paused,lastState.samples,lastState.gaps,notice]);
       if(host.dataset.state===fingerprint||(!force&&host.querySelector('button:active')))return;host.dataset.state=fingerprint;
-      host.innerHTML=`<h2>Shift GPS</h2><p class="small" role="status">${esc(notice||lastState.reason||(lastState.running?'GPS is recording this shift':'On · recording starts with your shift'))}</p><p class="muted small">Always on during a shift, even with the screen locked. Stops at End shift. Stays on this phone.</p><p class="muted small">${num(lastState.miles||0)} mi · ${lastState.samples||0} fixes · ${lastState.gaps||0} gaps</p><button class="btn" id="native-resume">Check GPS permission</button><button class="btn" id="native-app-settings">Android app permissions & battery</button>`;
+      const stats=lastState.samples?`${num(lastState.miles||0)} mi · ${lastState.samples} fixes${lastState.gaps?` · ${lastState.gaps} gaps`:''}`:'';
+      host.innerHTML=`<div class="gps-head"><b>Shift GPS</b><span class="gps-status" role="status">${esc(notice||lastState.reason||(lastState.running?'Recording this shift':'On during shifts'))}</span></div>${stats?`<p class="muted small gps-stats">${stats}</p>`:''}<div class="gps-actions"><button class="btn" id="native-resume">Check permission</button><button class="btn" id="native-app-settings">Battery &amp; app settings</button></div>`;
       const resume=host.querySelector('#native-resume');if(resume)resume.onclick=async()=>{
         failedShift='';notice='Checking location permission…';host.dataset.state='';decorate(true);
         const asked=await askPermissions();notice=asked.ok?'':asked.message;

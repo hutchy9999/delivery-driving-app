@@ -1224,8 +1224,8 @@ function renderSettings(view) {
       <input type="file" id="file" accept=".json,application/json" hidden>
     </div>
     <p class="muted small list-note">Stored only on this phone. Back up now and then: uninstalling deletes everything.</p>
-    <p class="center"><a class="btn link" href="privacy.html" target="_blank" rel="noopener">Privacy</a> <a class="btn link" href="terms.html" target="_blank" rel="noopener">Terms</a></p>
-    <p class="muted small center" id="build-info">${esc(buildLabel())}</p>`;
+    <p class="legal"><a href="privacy.html" target="_blank" rel="noopener">Privacy</a><span aria-hidden="true">·</span><a href="terms.html" target="_blank" rel="noopener">Terms</a></p>
+    <p class="muted small center build-line" id="build-info">${esc(buildLabel())}</p>`;
 
   const f = $('#sf');
   // A box left empty keeps its previous value rather than becoming 0.

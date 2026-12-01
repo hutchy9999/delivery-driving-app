@@ -893,3 +893,26 @@ body:has(.area-screen) { padding-bottom: 0; overflow: hidden; }
 #of.auto-offer.has-result .upload-card[data-state="idle"] .reading-panel { display: none; }
 .offer-verdict > .offer-meta { margin: 12px 0 0; padding: 14px 16px; background: var(--card); border-radius: 20px; text-align: left; color: var(--text); font-size: 15px; }
 .offer-verdict > .offer-meta b { color: var(--text); }
+
+/* Settings: compact Shift GPS card */
+#native-settings.card{padding:12px 14px;margin-bottom:12px}
+#native-settings .gps-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+#native-settings .gps-head b{font-size:1rem}
+#native-settings .gps-status{font-size:.88rem;color:var(--muted,#5b6470);text-align:right}
+#native-settings .gps-stats{margin:4px 0 0}
+#native-settings .gps-actions{display:flex;gap:8px;margin-top:10px}
+#native-settings .gps-actions .btn{flex:1;min-height:48px;padding:8px 10px;font-size:.9rem;margin:0}
+
+/* Map credit: kept (OpenStreetMap requires it) but small and quiet, tucked into the corner */
+#earnings-map .leaflet-control-attribution { background: rgba(255,255,255,.55); color: #5e5e5e; font-size: 10px; line-height: 1.2; padding: 1px 4px; border-radius: 6px 0 0 0; }
+#earnings-map .leaflet-control-attribution a { color: inherit; min-height: 0; display: inline; text-decoration: none; }
+@media (prefers-color-scheme: dark) { #earnings-map .leaflet-control-attribution { background: rgba(0,0,0,.5); color: #d0d0d0; } }
+
+/* Settings footer: Privacy · Terms on one quiet line, smaller build and diagnostics blocks */
+.legal{display:flex;justify-content:center;align-items:center;gap:8px;margin:14px 0 2px;font-size:.88rem;color:var(--muted,#5b6470)}
+.legal a{color:inherit;display:inline-flex;align-items:center;min-height:48px;padding:0 10px;text-decoration:underline}
+.build-line{margin:0 0 10px;font-size:.78rem}
+#diagnostics-settings.card{padding:12px 14px}
+#diagnostics-settings h2{margin:0 0 4px;font-size:.95rem}
+#diagnostics-settings .gps-actions{display:flex;gap:8px;margin-top:8px}
+#diagnostics-settings .gps-actions .btn{flex:1;min-height:48px;padding:8px 10px;font-size:.9rem;margin:0}

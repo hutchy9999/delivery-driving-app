@@ -27,7 +27,7 @@
     if(saved)toast('Diagnostics saved. You can share this file for review.');
   }
   function decorate(){if(location.hash!=='#settings')return;let card=document.getElementById('diagnostics-settings');if(card)return;
-    card=document.createElement('section');card.id='diagnostics-settings';card.className='card';card.innerHTML='<h2>Diagnostics</h2><p class="muted small">Technical events for troubleshooting (last 7 days). The shared log has no addresses, locations or screenshots.</p><button class="btn" id="diagnostics-export">Download diagnostics log</button><button class="btn" id="diagnostics-clear">Clear diagnostics log</button><p class="small" id="diagnostics-status" role="status"></p>';
+    card=document.createElement('section');card.id='diagnostics-settings';card.className='card';card.innerHTML='<h2>Diagnostics</h2><p class="muted small">Troubleshooting events, last 7 days. No addresses, locations or screenshots.</p><div class="gps-actions"><button class="btn" id="diagnostics-export">Download log</button><button class="btn" id="diagnostics-clear">Clear log</button></div><p class="small" id="diagnostics-status" role="status"></p>';
     document.getElementById('view').append(card);card.querySelector('#diagnostics-export').onclick=exportLog;
     card.querySelector('#diagnostics-clear').onclick=async()=>{if(!await confirmDialog('Clear technical diagnostics? Your shifts, deliveries and GPS history will remain.',{ok:'Clear',cancel:'Keep',danger:true}))return;localStorage.removeItem(KEY);try{await root.Capacitor?.Plugins?.ShiftTracker?.clearDiagnostics();card.querySelector('#diagnostics-status').textContent='Diagnostics cleared';}catch{card.querySelector('#diagnostics-status').textContent='Could not clear native diagnostics. Try again.';}};
   }
