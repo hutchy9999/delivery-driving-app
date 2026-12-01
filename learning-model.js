@@ -37,6 +37,7 @@ const LearningModel = (() => {
     // 2. What choosing offers adds: jobs you took vs every offer you checked, over the period the offers log covers.
     const offerRates = [];
     for (const o of offers) {
+      if (o.old) continue; // an old screenshot is not today's market
       const fee = num(o.fee), miles = num(o.miles), mins = Number(o.shown) > 0 ? Number(o.shown) : Number(o.base);
       if (!(fee >= 0) || !(miles >= 0) || !(mins > 0)) continue;
       const hours = mins / 60;

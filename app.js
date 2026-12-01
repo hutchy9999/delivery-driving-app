@@ -879,16 +879,19 @@ async function postcodeCentresBulk(postcodes) {
 // ---------- Order: offer → pickup → waiting → deliver ----------
 
 // Every offer screenshot that is read is remembered automatically (no taps) so the end-of-shift summary can be matched to it.
-const OFFER_LOG_MAX = 300, OFFER_LOG_DAYS = 21;
+// Kept for good (no cap): the log is small text and is meant to grow, and later be uploaded.
+// An offer is "old" when its screenshot time is hours before it was read: a genuine offer, but not today's market, so statistics skip it.
+const OLD_OFFER_HOURS = 3;
 function logOffer(entry) {
-  const cutoff = Date.now() - OFFER_LOG_DAYS * 86400000;
-  const list = store.offers.filter((o) => o && Number.isFinite(+new Date(o.at)) && +new Date(o.at) > cutoff);
+  const list = store.offers.filter((o) => o && Number.isFinite(+new Date(o.at)));
+  const old = entry.readAt ? Math.abs(+new Date(entry.readAt) - +new Date(entry.at)) > OLD_OFFER_HOURS * 3600000 : false;
+  entry = { ...entry, old };
   // Uploading the same screenshot again within ten minutes updates the earlier entry rather than adding a second offer.
   const key = (o) => [o.fee, o.miles, String(o.pickup || '').split('\n')[0]].join('|');
   const same = list.findIndex((o) => key(o) === key(entry) && Math.abs(+new Date(o.at) - +new Date(entry.at)) < 10 * 60000);
   if (same >= 0) list[same] = { ...list[same], ...entry, id: list[same].id };
   else list.push({ id: newId(), ...entry });
-  store.offers = list.slice(-OFFER_LOG_MAX);
+  store.offers = list;
 }
 
 const EMPTY_ORDER = { step: 'offer', fee: '', miles: '', mins: '', placeId: null, arrivedAt: null, collectedAt: null };
@@ -1000,7 +1003,7 @@ function renderOffer(view) {
       }
       if(window.NativeTracking)pickupCentreFor(store.order.offerDetails); // warm the pickup-target lookup for Confirm
       const loggedFee=parseFloat(f.fee.value),loggedMiles=parseFloat(f.miles.value);
-      if(loggedFee>0)logOffer({at:etaState?etaState.at:readAt.toISOString(),shiftId:store.active?.id||null,fee:loggedFee,miles:Number.isFinite(loggedMiles)?loggedMiles:null,pickup:store.order.offerDetails?.pickup||'',dropoffs:store.order.offerDetails?.dropoffs||[],base:etaState?.base??null,shown:etaState?.minutes??null,source:'screenshot'});
+      if(loggedFee>0)logOffer({at:etaState?etaState.at:readAt.toISOString(),shiftId:store.active?.id||null,fee:loggedFee,miles:Number.isFinite(loggedMiles)?loggedMiles:null,pickup:store.order.offerDetails?.pickup||'',dropoffs:store.order.offerDetails?.dropoffs||[],base:etaState?.base??null,shown:etaState?.minutes??null,readAt:readAt.toISOString(),source:'screenshot'});
       if(etaState?.source==='stops')warnings.push('Screenshot time not found, so this uses Just Eat’s stop times plus about '+etaState.toFirst+' min to the pickup.');
       if(!etaState)warnings.push(result.arrivals?.length>1?'Could not use the offer’s arrival times (check they are current); using the mileage estimate.':'No arrival times found; using the mileage estimate.');
       update();
