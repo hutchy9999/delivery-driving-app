@@ -1219,6 +1219,7 @@ function renderSettings(view) {
     <div class="row-list">
       <button type="button" class="setting-row" id="backup">${dataIcon('M12 4v11M7 10l5 5 5-5M5 20h14')}<span class="row-text"><b>Download backup file</b><small>Last backup: ${lastBackup}</small></span>${CHEVRON}</button>
       <button type="button" class="setting-row" id="restore">${dataIcon('M12 20V9M7 14l5-5 5 5M5 4h14')}<span class="row-text"><b>Restore from backup file</b><small>Replaces everything on this phone</small></span>${CHEVRON}</button>
+      <button type="button" class="setting-row" id="clear-old-offers">${dataIcon('M6 7h12M9 7V5h6v2M8 7l1 12h6l1-12')}<span class="row-text"><b>Clear offers from before today</b><small>Keeps your shifts, jobs and today’s offers</small></span>${CHEVRON}</button>
       <button type="button" class="setting-row" id="csv">${dataIcon('M5 4h14v16H5zM9 9h6M9 13h6')}<span class="row-text"><b>Export shifts as spreadsheet (CSV)</b></span>${CHEVRON}</button>
       <input type="file" id="file" accept=".json,application/json" hidden>
     </div>
@@ -1257,6 +1258,16 @@ function renderSettings(view) {
   });
   updateDerived();
 
+  $('#clear-old-offers').onclick = async () => {
+    const midnight = new Date(); midnight.setHours(0, 0, 0, 0);
+    const keepId = store.active?.id;
+    const keep = (o) => +new Date(o.at) >= +midnight || (keepId && o.shiftId === keepId);
+    const before = store.offers, gone = before.filter((o) => !keep(o));
+    if (!gone.length) { toast('No older offers to clear'); return; }
+    if (!await confirmDialog(`Clear ${gone.length} offer${gone.length === 1 ? '' : 's'} from before today? Your shifts and jobs are not touched.`, { ok: 'Clear', cancel: 'Keep', danger: true })) return;
+    store.offers = before.filter(keep);
+    toast(`${gone.length} offer${gone.length === 1 ? '' : 's'} cleared`, { label: 'Undo', run: () => { store.offers = before; toast('Offers restored'); } });
+  };
   $('#csv').onclick = exportCsv;
   $('#backup').onclick = exportBackup;
   $('#restore').onclick = () => $('#file').click();
