@@ -16,7 +16,7 @@ const SummaryModel = (() => {
     const lines = String(text || '').replace(/\r/g, '').split('\n').map(l => l.replace(/^[\s|]+|[\s|]+$/g, '')).filter(Boolean);
     const out = { day: null, total: null, breakdown: {}, runs: [], warnings: [] };
     let current = null, inRuns = false;
-    const finish = () => { if (current) { out.runs.push(current); current = null; } };
+    const finish = () => { current = null; };
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
       const id = line.match(ID);
@@ -24,8 +24,9 @@ const SummaryModel = (() => {
         inRuns = true;
         const key = id[1] + ' ' + id[2], status = (line.replace(ID, '').trim().match(/^[A-Za-z]+/) || ['Delivered'])[0];
         // Further order ids before an amount belong to the same run (one payment for several orders).
-        if (current && current.amount === null) { current.ids.push(key); }
-        else { finish(); current = { ids: [key], status, restaurant: '', amount: null }; }
+        // Only when no restaurant name has been read in between: "Delivered" with a name below it is a new run, even if its amount comes later.
+        if (current && current.amount === null && !current.restaurant) { current.ids.push(key); }
+        else { current = { ids: [key], status, restaurant: '', amount: null }; out.runs.push(current); }
         continue;
       }
       if (!inRuns) {
@@ -46,6 +47,11 @@ const SummaryModel = (() => {
       }
       if (!current) continue;
       const amount = amountIn(line);
+      // A bare amount (read in a separate block from the names) belongs to the oldest run still waiting for one.
+      if (amount !== null && !line.slice(0, line.indexOf('£')).replace(/[^A-Za-z]/g, '')) {
+        const waiting = out.runs.find(r => r.amount === null);
+        if (waiting) { waiting.amount = amount; continue; }
+      }
       if (current.amount === null) {
         const beforeAmount = amount !== null ? line.slice(0, line.indexOf('£')) : line;
         const name = cleanName(beforeAmount);
@@ -55,7 +61,6 @@ const SummaryModel = (() => {
       else if (!current.restaurant && amount === null && !/^[()]/.test(line)) current.restaurant = cleanName(line); // amount was read before the name
       // Otherwise the remaining lines are the repeated name in brackets: ignored.
     }
-    finish();
     if (!out.runs.length) out.warnings.push('No delivery runs found in this screenshot.');
     for (const run of out.runs) {
       run.restaurant = run.restaurant.trim();

@@ -57,4 +57,7 @@ r=M.parse('Delivery Runs\n#5732 11111 Delivered\n£4.66 >\nMcDonald\'s® - Opens
 assert.equal(M.parse('nothing useful here').runs.length,0);assert.ok(M.parse('nothing').warnings.length>0);
 // A non-delivered run is kept but not counted in the sum.
 m=M.merge([M.parse('Delivery Runs\n#1000 20000 Cancelled\nShop - Town £0.00 >\n#1000 20001 Delivered\nShop - Town £4.00 >')]);assert.equal(m.runs.length,2);assert.equal(m.sum,400);
+// Two separate runs whose amounts are read after both names (separate text blocks) stay two runs with the right amounts.
+r=M.parse("Today's Earnings\n£11.35\n#5749 79732 Delivered\nMcDonald's® - Snipe Retail Park\n(McDonald's® - Snipe Retail Park)\n#5749 72360 Delivered\nMcDonald's® - Openshaw Manchester\n(McDonald's® - Openshaw Manchester)\n£4.73\n£6.62");
+assert.deepEqual(r.runs.map(x=>x.amount),[473,662]);assert.deepEqual(r.runs.map(x=>x.orders),[1,1]);assert.match(r.runs[0].restaurant,/Snipe/);
 console.log('Summary model passed: header/total/breakdown, runs with one or two orders, bracketed repeats, scrolled overlap, completeness check and noisy text.');
